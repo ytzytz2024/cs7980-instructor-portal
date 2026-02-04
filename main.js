@@ -14,6 +14,8 @@ const progressText = document.getElementById('progress-text')
 const scoreText = document.getElementById('score')
 const endButton = document.getElementById('endGame');
 
+let editorEventBuffer = [] // Client-side buffer for SQL editor interactions (key, backspace, paste)
+let isPasting = false // Flag to prevent double event triggering during paste operation
 let queryHistory = []
 let currentQueryIndex = 0
 let startTime = null
@@ -318,6 +320,42 @@ form.addEventListener('submit', function (event) {
   // add push to database over here
   submitUserData(localStorage.getItem('user'), currentQueryIndex, timeElapsed, hintsUsed,x,flag,score)
 })
+
+/**
+ * Appends a SQL editor interaction event to the client-side buffer.
+ *
+ * Records the interaction type, timestamp, key value (when applicable), and the
+ * current length of the SQL editor input for client-side logging.
+ *
+ * @param {string} eventType - The type of interaction ("key", "backspace", or "paste").
+ * @param {string|null} key - The key associated with the event; null when not applicable (e.g., paste).
+ * @param {number} editorLength - The current length of the SQL editor input.
+ */
+function pushEditorEvent (eventType, key, editorLength) {
+  editorEventBuffer.push({
+    event_type: eventType,
+    timestamp_ms: Date.now(),
+    key: key === null || key === undefined ? null : key,
+    editor_length: editorLength
+  })
+}
+
+textarea.addEventListener('keydown', function (event) {
+  queueMicrotask(() => { // Delay logging so textarea.value.length reflects the text after the key press or paste is applied
+    if (isPasting) return // Prevents logging a key event for Ctrl/Cmd+V during paste
+    const eventType = event.key === 'Backspace' ? 'backspace' : 'key'
+    pushEditorEvent(eventType, event.key, textarea.value.length)
+  })
+})
+
+textarea.addEventListener('paste', function () {
+  isPasting = true
+  queueMicrotask(() => {
+    pushEditorEvent('paste', null, textarea.value.length)
+    isPasting = false
+  })
+})
+
 let hintsUsed =0;
 function getHint () {
   const hintIndex = currentQueryIndex
