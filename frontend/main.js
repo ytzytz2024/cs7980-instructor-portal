@@ -177,7 +177,7 @@ function startGame () {
   currentQueryIndex=correctQueriesSolved??0;
   nextQueryIndex=currentQueryIndex??0;
   const nextQuery = queries[nextQueryIndex]
-  storyline.textContent = 'Excellent! Next, ' + nextQuery
+  storyline.textContent = currentQueryIndex === 0 ? nextQuery : 'Excellent! Next, ' + nextQuery
   progress = 10
   setInterval(updateTimer, 1000)
   initializeDB()
