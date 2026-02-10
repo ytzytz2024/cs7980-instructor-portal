@@ -540,10 +540,10 @@ async function submitUserData(username, queryIndex, queryTime, hintsUsed, query,
     return;
   }
 
-  const payload = { username, queryIndex, queryTime, hintsUsed, query, isCorrect,score };
+  const payload = { username, queryIndex, queryTime, hintsUsed, query, isCorrect, score, keystrokeEvents: editorEventBuffer };
 
   try {
-    const response = await fetch('https://sqlgameserver.onrender.com/submitUserData', {
+    const response = await fetch('http://localhost:3001/submitUserData', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -554,6 +554,7 @@ async function submitUserData(username, queryIndex, queryTime, hintsUsed, query,
       throw new Error(`Error ${response.status}: ${errorData.error || 'Unknown error'}`);
     }
     const data = await response.json();
+    editorEventBuffer = []; // Clear buffer after successful submit so next query starts fresh
   } catch (error) {
     console.error("Error submitting data:", error);
     alert("There was a problem submitting your data. Please try again."); // User-friendly message
