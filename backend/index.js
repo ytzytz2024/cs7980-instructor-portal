@@ -10,13 +10,21 @@ const app = express();
 app.use(cors());
 app.use(bodyParser.json());
 
-mongoose.connect(process.env.MONGODB_PATH, { useNewUrlParser: true, useUnifiedTopology: true })
+mongoose.connect(process.env.MONGODB_PATH)
     .then(() => console.log('MongoDB connected'))
     .catch(err => console.error('MongoDB connection error:', err));
 
 app.listen(3001, () => {
     console.log("Server is running on Port 3001");
 });
+
+// Keystroke event sub-schema
+const keystrokeEventSchema = mongoose.Schema({
+    event_type: { type: String, required: true },
+    timestamp_ms: { type: Number, required: true },
+    key: { type: String, default: null },
+    editor_length: { type: Number, required: true }
+}, { _id: false });
 
 // Define question schema with all necessary fields
 const questionSchema = mongoose.Schema({
@@ -25,7 +33,8 @@ const questionSchema = mongoose.Schema({
     hintsUsed: { type: Number, required: true },
     writtenResponse: { type: String },
     query: { type: String },
-    isCorrect: { type: Boolean }
+    isCorrect: { type: Boolean },
+    keystrokeEvents: { type: [keystrokeEventSchema], default: [] }
 });
 
 const userSchema = mongoose.Schema({
@@ -126,7 +135,7 @@ app.post("/submitSurveyResponse", async(req,res)=>{
 
 // New POST endpoint to receive user data
 app.post("/submitUserData", async (req, res) => {
-    const { username, queryIndex, queryTime, hintsUsed, query, isCorrect,score } = req.body;
+    const { username, queryIndex, queryTime, hintsUsed, query, isCorrect, score, keystrokeEvents } = req.body;
 
     // Validate required fields
     if (!username || queryIndex === undefined || queryTime === undefined || hintsUsed === undefined || query === undefined || isCorrect === undefined) {
@@ -141,13 +150,30 @@ app.post("/submitUserData", async (req, res) => {
         }         
         //update score
         user.score=score;
-        // Add new question data
+        // Defensive data cleaning for keystroke events
+        let events = [];
+        if (Array.isArray(keystrokeEvents)) {
+        events = keystrokeEvents.map((e) => {
+            return {
+            event_type: e.event_type,
+            timestamp_ms: e.timestamp_ms,
+            key: e.key ?? null,
+            editor_length: e.editor_length,
+            };
+        });
+        } else {
+        events = [];
+        }
+        // Log keystroke data receipt (for verification)
+        console.log(`[submitUserData] username=${username} queryIndex=${queryIndex} keystrokeEvents=${events.length}`);
+        // Log the outcome of a completed question attempt
         user.questions.push({
             questionId: queryIndex,
             timeUsed: queryTime,
             query,
             isCorrect,
             hintsUsed,
+            keystrokeEvents: events,
         });
 
         //updateQueriesSolved
