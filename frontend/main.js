@@ -532,7 +532,51 @@ function scrollToBottom () {
   displayText.scrollTop = displayText.scrollHeight
 }
 
-startGame();
+function showScenarioLoadError (detailMessage) {
+  const el = document.getElementById('scenario-load-error')
+  const detail = document.getElementById('scenario-load-error-detail')
+  const gameContainer = document.getElementById('game-container')
+  if (el && detail) {
+    detail.textContent = detailMessage || 'We couldn\'t load the missions. Please try again later.' // textContent prevents HTML injection
+    el.classList.add('show') // triggers CSS to visually reveal the error panel
+  }
+  if (gameContainer) { // hides the game UI so user only sees the error panel
+    gameContainer.style.display = 'none'
+  }
+}
+
+function hideScenarioLoadError () { // hides the error panel and restores game UI visibility
+  const el = document.getElementById('scenario-load-error')
+  const gameContainer = document.getElementById('game-container')
+  if (el) el.classList.remove('show')
+  if (gameContainer) gameContainer.style.display = '' // empty string resets inline style back to default CSS behavior
+}
+
+function initGameWithScenarios () { // initializes the game with scenarios
+  if (typeof window.loadAndValidateScenarios !== 'function') { // checks if the scenario loader exists
+    showScenarioLoadError('Scenario loader is not available.')
+    return
+  }
+  window.loadAndValidateScenarios().then(function (result) { // calls the loader and waits for the result
+    if (!result.success) {
+      showScenarioLoadError(result.error) // shows the error panel if the scenarios are not valid
+      return
+    }
+    window.__scenarios = result.scenarios // if scenarios are valid, store them globally
+    hideScenarioLoadError() // ensure error panel is hidden
+    startGame() // start the game
+  })
+}
+
+var retryBtn = document.getElementById('scenario-load-retry') // retry button on error panel
+if (retryBtn) {
+  retryBtn.addEventListener('click', function () {
+    hideScenarioLoadError() // hide the error panel
+    initGameWithScenarios() // try loading scenarios again
+  })
+}
+
+initGameWithScenarios();
 
 async function submitUserData(username, queryIndex, queryTime, hintsUsed, query, isCorrect,score) {
   if (!username || queryTime === undefined || queryIndex === undefined || hintsUsed === undefined) {
