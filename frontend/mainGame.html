@@ -17,9 +17,44 @@
       color:red;
       border-color: white;
     }
+    #scenario-load-error {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 10000;
+      background-color: black;
+      color: red;
+      font-family: "Courier New", Courier, monospace;
+      justify-content: center;
+      align-items: center;
+      flex-direction: column;
+      padding: 2rem;
+      text-align: center;
+      box-sizing: border-box;
+    }
+    #scenario-load-error.show { display: flex; }
+    #scenario-load-error h2 { margin-bottom: 1rem; }
+    #scenario-load-error p { margin-bottom: 1.5rem; max-width: 480px; color: lightgrey; }
+    #scenario-load-error button {
+      background: transparent;
+      color: red;
+      border: 2px solid red;
+      padding: 0.5rem 1rem;
+      cursor: pointer;
+      font-family: inherit;
+    }
+    #scenario-load-error button:hover { background: red; color: black; }
   </style>
   <body>
-    <div class="container">
+    <div id="scenario-load-error" aria-live="polite">
+      <h2>Oops, something went wrong!</h2>
+      <p id="scenario-load-error-detail">We couldn't load the missions. Please try again later.</p>
+      <button type="button" id="scenario-load-retry">Try again</button>
+    </div>
+    <div class="container" id="game-container">
       <div class="main-panel">
         <div class="main-panel-container">
           <div class="main-panel-content">
@@ -134,6 +169,7 @@
       src="audio/mixkit-failure-arcade-alert-notification-240.wav"
     ></audio>
     <script src="sql-wasm.js" type="text/javascript"></script>
+    <script src="scenarioLoader.js" type="text/javascript"></script>
     <script src="main.js" type="text/javascript"></script>
   </body>
 </html>

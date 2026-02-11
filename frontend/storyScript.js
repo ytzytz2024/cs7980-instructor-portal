@@ -71,10 +71,14 @@ function beginGame () {
         SQLscript.src = 'sql-wasm.js'
         document.body.appendChild(SQLscript)
         SQLscript.onload = () => {
-          const script = document.createElement('script')
-          script.src = 'main.js'
-          document.body.appendChild(script)
-          script.onload = () => {
+          const loaderScript = document.createElement('script')
+          loaderScript.src = 'scenarioLoader.js'
+          document.body.appendChild(loaderScript)
+          loaderScript.onload = () => {
+            const script = document.createElement('script')
+            script.src = 'main.js'
+            document.body.appendChild(script)
+            script.onload = () => {
             const newFadeToBlackDiv = document.createElement('div')
             newFadeToBlackDiv.id = 'fade-to-black'
             newFadeToBlackDiv.style.position = 'fixed'
@@ -95,6 +99,7 @@ function beginGame () {
             setTimeout(() => {
               newFadeToBlackDiv.style.visibility = 'hidden'
             }, 2000)
+          }
           }
         }
       })

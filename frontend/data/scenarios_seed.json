@@ -1,0 +1,95 @@
+[
+  {
+    "scenario_id": "sql-list-incidents",
+    "topic": "SQL Injection",
+    "subtopic": "Data exposure",
+    "task_type": "sql",
+    "mission_prompt": "Hey Detective! The first task is to list all incidents from the 'Incident' table.",
+    "hints": [
+      "To list all the incidents from the 'Incident' table, your first hint would be to use the select statement here.",
+      "Next you can try following the structure of the query in the form of SELECT _ FROM [TableName] to get all the incidents from the 'Incident' table."
+    ],
+    "starter_code": "SELECT",
+    "answer_key": [
+      [1, "Robot malfunctioned during production", "2022-02-20 09:30:00", "Jane Smith", 2],
+      [2, "Collision with another robot", "2022-03-15 13:45:00", "Emily Davis", 4],
+      [3, "Software glitch caused erratic behavior", "2022-04-05 10:15:00", "John Johnson", 1],
+      [4, "Power outage interrupted production process", "2022-05-10 14:20:00", "Sarah Wilson", 3],
+      [5, "Component failure resulted in production delay", "2022-06-25 11:00:00", "Michael Thompson", 2],
+      [6, "Robot arm malfunctioned, causing damage to equipment", "2022-07-12 16:30:00", "Amy Anderson", 4],
+      [7, "Communication failure with central control system", "2022-08-18 09:45:00", "Ryan Garcia", 1],
+      [8, "Sensor calibration error led to incorrect measurements", "2022-09-27 13:00:00", "Emma Martinez", 3],
+      [9, "Overheating issue caused temporary shutdown", "2022-10-30 10:10:00", "David Hernandez", 2],
+      [10, "Software update caused compatibility problems", "2022-11-22 15:20:00", "Olivia Robinson", 4]
+    ]
+  },
+  {
+    "scenario_id": "sql-most-recent-incident",
+    "topic": "SQL Injection",
+    "subtopic": "Filtering and ordering",
+    "task_type": "sql",
+    "mission_prompt": "Find the most recent incident involving these models.",
+    "hints": [
+      "Look for the most recent incident by considering the timestamp. Try using the LIMIT keyword.",
+      "You can also consider ordering the timestamp in a descending order to find the most recent incident."
+    ],
+    "starter_code": "SELECT * FROM Incident ORDER BY Timestamp DESC LIMIT 1",
+    "answer_key": [
+      [10, "Software update caused compatibility problems", "2022-11-22 15:20:00", "Olivia Robinson", 4]
+    ]
+  },
+  {
+    "scenario_id": "xss-mcq-1",
+    "topic": "XSS",
+    "subtopic": "Cross-Site Scripting",
+    "task_type": "mcq",
+    "mission_prompt": "What is the primary risk when a web application does not sanitize user input before rendering it in the page?",
+    "hints": [
+      "Think about what an attacker could inject into a text field that gets displayed to other users.",
+      "Scripts that run in the victim's browser are a common consequence."
+    ],
+    "options": [
+      { "id": "a", "text": "SQL injection only", "correct": false },
+      { "id": "b", "text": "Cross-Site Scripting (XSS) — attackers can inject scripts that run in other users' browsers", "correct": true },
+      { "id": "c", "text": "Slower page load times", "correct": false },
+      { "id": "d", "text": "Loss of server disk space", "correct": false }
+    ],
+    "correct_answer": "b"
+  },
+  {
+    "scenario_id": "conceptual-phishing",
+    "topic": "Security Fundamentals",
+    "subtopic": "Social engineering",
+    "task_type": "mcq",
+    "mission_prompt": "Which of the following best describes a phishing attack?",
+    "hints": [
+      "Phishing relies on deceiving people, not only on technical flaws.",
+      "Emails or messages that look legitimate are often used."
+    ],
+    "options": [
+      { "id": "a", "text": "A type of hardware failure in network cables", "correct": false },
+      { "id": "b", "text": "Attempting to trick people into revealing sensitive information via fake emails or sites", "correct": true },
+      { "id": "c", "text": "A form of DDoS that floods routers", "correct": false },
+      { "id": "d", "text": "Encrypting files and demanding ransom", "correct": false }
+    ],
+    "correct_answer": "b"
+  },
+  {
+    "scenario_id": "conceptual-defense-in-depth",
+    "topic": "Cybersecurity Principles",
+    "subtopic": "",
+    "task_type": "conceptual",
+    "mission_prompt": "Why do security professionals recommend 'defense in depth'?",
+    "hints": [
+      "Relying on a single control is risky if it fails or is bypassed.",
+      "Multiple layers increase the chance that an attack is stopped or detected."
+    ],
+    "options": [
+      { "id": "a", "text": "It reduces the need for firewalls", "correct": false },
+      { "id": "b", "text": "Multiple layers of security controls limit damage if one control fails", "correct": true },
+      { "id": "c", "text": "It makes passwords unnecessary", "correct": false },
+      { "id": "d", "text": "It speeds up network traffic", "correct": false }
+    ],
+    "correct_answer": "b"
+  }
+]

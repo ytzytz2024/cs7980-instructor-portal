@@ -14,6 +14,8 @@ const progressText = document.getElementById('progress-text')
 const scoreText = document.getElementById('score')
 const endButton = document.getElementById('endGame');
 
+let editorEventBuffer = [] // Client-side buffer for SQL editor interactions (key, backspace, paste)
+let isPasting = false // Flag to prevent double event triggering during paste operation
 let queryHistory = []
 let currentQueryIndex = 0
 let startTime = null
@@ -175,7 +177,7 @@ function startGame () {
   currentQueryIndex=correctQueriesSolved??0;
   nextQueryIndex=currentQueryIndex??0;
   const nextQuery = queries[nextQueryIndex]
-  storyline.textContent = 'Excellent! Next, ' + nextQuery
+  storyline.textContent = currentQueryIndex === 0 ? nextQuery : 'Excellent! Next, ' + nextQuery
   progress = 10
   setInterval(updateTimer, 1000)
   initializeDB()
@@ -318,6 +320,42 @@ form.addEventListener('submit', function (event) {
   // add push to database over here
   submitUserData(localStorage.getItem('user'), currentQueryIndex, timeElapsed, hintsUsed,x,flag,score)
 })
+
+/**
+ * Appends a SQL editor interaction event to the client-side buffer.
+ *
+ * Records the interaction type, timestamp, key value (when applicable), and the
+ * current length of the SQL editor input for client-side logging.
+ *
+ * @param {string} eventType - The type of interaction ("key", "backspace", or "paste").
+ * @param {string|null} key - The key associated with the event; null when not applicable (e.g., paste).
+ * @param {number} editorLength - The current length of the SQL editor input.
+ */
+function pushEditorEvent (eventType, key, editorLength) {
+  editorEventBuffer.push({
+    event_type: eventType,
+    timestamp_ms: Date.now(),
+    key: key === null || key === undefined ? null : key,
+    editor_length: editorLength
+  })
+}
+
+textarea.addEventListener('keydown', function (event) {
+  queueMicrotask(() => { // Delay logging so textarea.value.length reflects the text after the key press or paste is applied
+    if (isPasting) return // Prevents logging a key event for Ctrl/Cmd+V during paste
+    const eventType = event.key === 'Backspace' ? 'backspace' : 'key'
+    pushEditorEvent(eventType, event.key, textarea.value.length)
+  })
+})
+
+textarea.addEventListener('paste', function () {
+  isPasting = true
+  queueMicrotask(() => {
+    pushEditorEvent('paste', null, textarea.value.length)
+    isPasting = false
+  })
+})
+
 let hintsUsed =0;
 function getHint () {
   const hintIndex = currentQueryIndex
@@ -494,7 +532,51 @@ function scrollToBottom () {
   displayText.scrollTop = displayText.scrollHeight
 }
 
-startGame();
+function showScenarioLoadError (detailMessage) {
+  const el = document.getElementById('scenario-load-error')
+  const detail = document.getElementById('scenario-load-error-detail')
+  const gameContainer = document.getElementById('game-container')
+  if (el && detail) {
+    detail.textContent = detailMessage || 'We couldn\'t load the missions. Please try again later.' // textContent prevents HTML injection
+    el.classList.add('show') // triggers CSS to visually reveal the error panel
+  }
+  if (gameContainer) { // hides the game UI so user only sees the error panel
+    gameContainer.style.display = 'none'
+  }
+}
+
+function hideScenarioLoadError () { // hides the error panel and restores game UI visibility
+  const el = document.getElementById('scenario-load-error')
+  const gameContainer = document.getElementById('game-container')
+  if (el) el.classList.remove('show')
+  if (gameContainer) gameContainer.style.display = '' // empty string resets inline style back to default CSS behavior
+}
+
+function initGameWithScenarios () { // initializes the game with scenarios
+  if (typeof window.loadAndValidateScenarios !== 'function') { // checks if the scenario loader exists
+    showScenarioLoadError('Scenario loader is not available.')
+    return
+  }
+  window.loadAndValidateScenarios().then(function (result) { // calls the loader and waits for the result
+    if (!result.success) {
+      showScenarioLoadError(result.error) // shows the error panel if the scenarios are not valid
+      return
+    }
+    window.__scenarios = result.scenarios // if scenarios are valid, store them globally
+    hideScenarioLoadError() // ensure error panel is hidden
+    startGame() // start the game
+  })
+}
+
+var retryBtn = document.getElementById('scenario-load-retry') // retry button on error panel
+if (retryBtn) {
+  retryBtn.addEventListener('click', function () {
+    hideScenarioLoadError() // hide the error panel
+    initGameWithScenarios() // try loading scenarios again
+  })
+}
+
+initGameWithScenarios();
 
 async function submitUserData(username, queryIndex, queryTime, hintsUsed, query, isCorrect,score) {
   if (!username || queryTime === undefined || queryIndex === undefined || hintsUsed === undefined) {
@@ -502,10 +584,10 @@ async function submitUserData(username, queryIndex, queryTime, hintsUsed, query,
     return;
   }
 
-  const payload = { username, queryIndex, queryTime, hintsUsed, query, isCorrect,score };
+  const payload = { username, queryIndex, queryTime, hintsUsed, query, isCorrect, score, keystrokeEvents: editorEventBuffer };
 
   try {
-    const response = await fetch('https://sqlgameserver.onrender.com/submitUserData', {
+    const response = await fetch('http://localhost:3001/submitUserData', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -516,6 +598,7 @@ async function submitUserData(username, queryIndex, queryTime, hintsUsed, query,
       throw new Error(`Error ${response.status}: ${errorData.error || 'Unknown error'}`);
     }
     const data = await response.json();
+    editorEventBuffer = []; // Clear buffer after successful submit so next query starts fresh
   } catch (error) {
     console.error("Error submitting data:", error);
     alert("There was a problem submitting your data. Please try again."); // User-friendly message
