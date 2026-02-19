@@ -1,11 +1,14 @@
 /**
  * Base Scenario Schema
- * Common fields for all scenario types
+ * Common fields and shared Mongoose sub-schemas for all scenario types
  *
  * @author Ying Wang
  * @date 2026-02-12
  * @version 1.0
  */
+
+const mongoose = require('mongoose');
+const { Schema } = mongoose;
 
 /**
  * Scenario Types
@@ -125,6 +128,74 @@ const LLM_PRESET_DEFAULTS = {
   }
 };
 
+/**
+ * Shared Mongoose Sub-schemas
+ * Used by CTFScenario.model.js, QuizScenario.model.js, ScenarioTemplate.model.js
+ */
+
+const LLMConfigSchema = new Schema({
+  preset: {
+    type: String,
+    enum: ['beginner-friendly', 'balanced', 'challenge', 'custom']
+  },
+  creativity: { type: Number, min: 0, max: 1 },
+  hint_detail_level: { type: Number, min: 0, max: 1 },
+  feedback_detail_level: { type: Number, min: 0, max: 1 },
+  assessment_strictness: { type: Number, min: 0, max: 1 },
+  explanation_depth: { type: Number, min: 0, max: 1 },
+  hint_count: { type: Number, min: 0, max: 7 },
+  narrative_style: { type: String, enum: ['realistic', 'gamified', 'academic'] },
+  communication_style: { type: String, enum: ['professional', 'friendly', 'mentor', 'peer'] }
+}, { _id: false });
+
+const BasicInfoSchema = new Schema({
+  title: { type: String, required: true, minlength: 1, maxlength: 200, trim: true },
+  topic: { type: String, required: true, trim: true, index: true },
+  subtopic: { type: String, trim: true },
+  difficulty: {
+    type: String,
+    enum: ['beginner', 'intermediate', 'advanced', 'expert'],
+    required: true,
+    index: true
+  },
+  estimated_time: { type: Number, required: true, min: 1 },
+  learning_objectives: {
+    type: [{ type: String }],
+    required: true,
+    validate: {
+      validator: function(objectives) { return objectives.length >= 1; },
+      message: 'Must have at least 1 learning objective'
+    }
+  },
+  tags: [{ type: String, trim: true }]
+}, { _id: false });
+
+const GamificationConfigSchema = new Schema({
+  show_leaderboard: { type: Boolean, default: true },
+  allow_retries: { type: Boolean, default: true },
+  retry_penalty: { type: Number, default: 5, min: 0 },
+  time_bonus_enabled: { type: Boolean, default: false },
+  collaboration_mode: { type: String, enum: ['individual', 'team'], default: 'individual' }
+}, { _id: false });
+
+const MetadataSchema = new Schema({
+  created_at: { type: Date, default: Date.now },
+  updated_at: { type: Date, default: Date.now },
+  created_by: { type: String, required: true, index: true },
+  version: { type: Number, default: 1, min: 1 },
+  status: {
+    type: String,
+    enum: ['draft', 'pending_review', 'published', 'archived'],
+    default: 'draft',
+    index: true
+  },
+  llm_generated: { type: Boolean, default: false }
+}, { _id: false });
+
 module.exports = {
-  LLM_PRESET_DEFAULTS
+  LLM_PRESET_DEFAULTS,
+  LLMConfigSchema,
+  BasicInfoSchema,
+  GamificationConfigSchema,
+  MetadataSchema
 };

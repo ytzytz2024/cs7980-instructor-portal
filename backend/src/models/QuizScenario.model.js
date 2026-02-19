@@ -9,6 +9,8 @@
 
 const mongoose = require('mongoose');
 const { Schema } = mongoose;
+const { QUIZ_CONSTRAINTS, validateQuizScenario } = require('../schemas/scenarios/quiz-scenario.schema');
+const { LLMConfigSchema, BasicInfoSchema, GamificationConfigSchema, MetadataSchema } = require('../schemas/scenarios/base-scenario.schema');
 
 /**
  * Hint Sub-schema
@@ -51,7 +53,7 @@ const MCQOptionSchema = new Schema({
     type: String,
     required: true,
     trim: true,
-    maxlength: 500
+    maxlength: QUIZ_CONSTRAINTS.mcq.option_text.max_length
   },
   is_correct: {
     type: Boolean,
@@ -104,8 +106,8 @@ const GameContentSchema = new Schema({
   description: {
     type: String,
     required: true,
-    minlength: 50,
-    maxlength: 1000,
+    minlength: QUIZ_CONSTRAINTS.description.min_length,
+    maxlength: QUIZ_CONSTRAINTS.description.max_length,
     trim: true
   },
   hints: {
@@ -113,9 +115,9 @@ const GameContentSchema = new Schema({
     default: [],
     validate: {
       validator: function(hints) {
-        return hints.length <= 7;
+        return hints.length <= QUIZ_CONSTRAINTS.hints.max_count;
       },
-      message: 'Cannot have more than 7 hints'
+      message: `Cannot have more than ${QUIZ_CONSTRAINTS.hints.max_count} hints`
     }
   },
   feedback_templates: {
@@ -146,7 +148,7 @@ const GameContentSchema = new Schema({
   starter_code: {
     type: String,
     trim: true,
-    maxlength: 2000
+    maxlength: QUIZ_CONSTRAINTS.sql.starter_code.max_length
   },
   answer_key: {
     type: Schema.Types.Mixed
@@ -163,7 +165,7 @@ const GameContentSchema = new Schema({
   expected_answer: {
     type: String,
     trim: true,
-    maxlength: 5000
+    maxlength: QUIZ_CONSTRAINTS.conceptual.expected_answer.max_length
   },
   keywords: [{
     type: String,
@@ -171,166 +173,8 @@ const GameContentSchema = new Schema({
   }],
   min_length: {
     type: Number,
-    min: 10,
-    max: 1000
-  }
-}, { _id: false });
-
-/**
- * Basic Info Sub-schema
- */
-const BasicInfoSchema = new Schema({
-  title: {
-    type: String,
-    required: true,
-    minlength: 1,
-    maxlength: 200,
-    trim: true
-  },
-  topic: {
-    type: String,
-    required: true,
-    trim: true,
-    index: true
-  },
-  subtopic: {
-    type: String,
-    trim: true
-  },
-  difficulty: {
-    type: String,
-    enum: ['beginner', 'intermediate', 'advanced', 'expert'],
-    required: true,
-    index: true
-  },
-  estimated_time: {
-    type: Number,
-    required: true,
-    min: 1
-  },
-  learning_objectives: {
-    type: [{ type: String }],
-    required: true,
-    validate: {
-      validator: function(objectives) {
-        return objectives.length >= 1;
-      },
-      message: 'Must have at least 1 learning objective'
-    }
-  },
-  tags: [{
-    type: String,
-    trim: true
-  }]
-}, { _id: false });
-
-/**
- * LLM Config Sub-schema
- */
-const LLMConfigSchema = new Schema({
-  preset: {
-    type: String,
-    enum: ['beginner-friendly', 'balanced', 'challenge', 'custom']
-  },
-  creativity: {
-    type: Number,
-    min: 0,
-    max: 1
-  },
-  hint_detail_level: {
-    type: Number,
-    min: 0,
-    max: 1
-  },
-  feedback_detail_level: {
-    type: Number,
-    min: 0,
-    max: 1
-  },
-  assessment_strictness: {
-    type: Number,
-    min: 0,
-    max: 1
-  },
-  explanation_depth: {
-    type: Number,
-    min: 0,
-    max: 1
-  },
-  hint_count: {
-    type: Number,
-    min: 0,
-    max: 7
-  },
-  narrative_style: {
-    type: String,
-    enum: ['realistic', 'gamified', 'academic']
-  },
-  communication_style: {
-    type: String,
-    enum: ['professional', 'friendly', 'mentor', 'peer']
-  }
-}, { _id: false });
-
-/**
- * Gamification Config Sub-schema
- */
-const GamificationConfigSchema = new Schema({
-  show_leaderboard: {
-    type: Boolean,
-    default: true
-  },
-  allow_retries: {
-    type: Boolean,
-    default: true
-  },
-  retry_penalty: {
-    type: Number,
-    default: 5,
-    min: 0
-  },
-  time_bonus_enabled: {
-    type: Boolean,
-    default: false
-  },
-  collaboration_mode: {
-    type: String,
-    enum: ['individual', 'team'],
-    default: 'individual'
-  }
-}, { _id: false });
-
-/**
- * Metadata Sub-schema
- */
-const MetadataSchema = new Schema({
-  created_at: {
-    type: Date,
-    default: Date.now
-  },
-  updated_at: {
-    type: Date,
-    default: Date.now
-  },
-  created_by: {
-    type: String,
-    required: true,
-    index: true
-  },
-  version: {
-    type: Number,
-    default: 1,
-    min: 1
-  },
-  status: {
-    type: String,
-    enum: ['draft', 'pending_review', 'published', 'archived'],
-    default: 'draft',
-    index: true
-  },
-  llm_generated: {
-    type: Boolean,
-    default: false
+    min: QUIZ_CONSTRAINTS.conceptual.min_length.min,
+    max: QUIZ_CONSTRAINTS.conceptual.min_length.max
   }
 }, { _id: false });
 
@@ -494,47 +338,15 @@ async function createQuizScenario(scenarioData, instructorId) {
 
 /**
  * Helper: validate quiz scenario data
+ * Delegates to schema's validateQuizScenario; skips game_content checks for drafts.
+ * @param {Object} data - Scenario data to validate
+ * @returns {{valid: boolean, errors: string[]}}
  */
 function validateQuizScenarioData(data) {
-  const errors = [];
-
-  if (data.game_content) {
-    const descLen = data.game_content.description?.length || 0;
-    if (descLen < 50 || descLen > 1000) {
-      errors.push(`Description must be 50-1000 characters (current: ${descLen})`);
-    }
-
-    if (data.game_content.hints && data.game_content.hints.length > 7) {
-      errors.push('Cannot have more than 7 hints');
-    }
-
-    const taskType = data.game_content.task_type;
-    if (taskType === 'mcq') {
-      if (!data.game_content.options || data.game_content.options.length < 2) {
-        errors.push('MCQ must have at least 2 options');
-      }
-      const hasCorrect = data.game_content.options?.some(o => o.is_correct);
-      if (!hasCorrect && !data.game_content.correct_answer) {
-        errors.push('MCQ must have at least one correct answer');
-      }
-    } else if (taskType === 'sql') {
-      if (!data.game_content.answer_key) {
-        errors.push('SQL task must have an answer_key');
-      }
-    } else if (taskType === 'conceptual') {
-      if (!data.game_content.expected_answer && !data.game_content.keywords) {
-        errors.push('Conceptual task must have expected_answer or keywords');
-      }
-    }
+  if (!data.game_content) {
+    return { valid: true, errors: [] };
   }
-
-  if (data.basic_info?.learning_objectives) {
-    if (data.basic_info.learning_objectives.length < 1) {
-      errors.push('Must have at least 1 learning objective');
-    }
-  }
-
-  return { valid: errors.length === 0, errors };
+  return validateQuizScenario(data);
 }
 
 module.exports = {

@@ -9,50 +9,21 @@
 
 const mongoose = require('mongoose');
 const { Schema } = mongoose;
-
-const TEMPLATE_CATEGORIES = [
-  'Web Security',
-  'Network Security',
-  'Cryptography',
-  'System Security',
-  'Cloud Security',
-  'Forensics',
-  'Reverse Engineering',
-  'Mobile Security',
-  'IoT Security',
-  'General'
-];
-
-/**
- * LLM Config Sub-schema (shared with scenario models)
- */
-const LLMConfigSchema = new Schema({
-  preset: {
-    type: String,
-    enum: ['beginner-friendly', 'balanced', 'challenge', 'custom']
-  },
-  creativity: { type: Number, min: 0, max: 1 },
-  hint_detail_level: { type: Number, min: 0, max: 1 },
-  feedback_detail_level: { type: Number, min: 0, max: 1 },
-  assessment_strictness: { type: Number, min: 0, max: 1 },
-  explanation_depth: { type: Number, min: 0, max: 1 },
-  hint_count: { type: Number, min: 0, max: 7 },
-  narrative_style: { type: String, enum: ['realistic', 'gamified', 'academic'] },
-  communication_style: { type: String, enum: ['professional', 'friendly', 'mentor', 'peer'] }
-}, { _id: false });
+const { TEMPLATE_CATEGORIES, TEMPLATE_CONSTRAINTS } = require('../schemas/scenario-template.schema');
+const { LLMConfigSchema } = require('../schemas/scenarios/base-scenario.schema');
 
 const TemplateInfoSchema = new Schema({
   name: {
     type: String,
     required: true,
     trim: true,
-    minlength: 1,
-    maxlength: 100
+    minlength: TEMPLATE_CONSTRAINTS.name.min_length,
+    maxlength: TEMPLATE_CONSTRAINTS.name.max_length
   },
   description: {
     type: String,
     trim: true,
-    maxlength: 500
+    maxlength: TEMPLATE_CONSTRAINTS.description.max_length
   },
   category: {
     type: String,
@@ -115,7 +86,7 @@ const ScenarioTemplateSchema = new Schema({
   custom_instructions: {
     type: String,
     trim: true,
-    maxlength: 2000
+    maxlength: TEMPLATE_CONSTRAINTS.custom_instructions.max_length
   },
   metadata: {
     type: TemplateMetadataSchema,

@@ -9,6 +9,8 @@
 
 const mongoose = require('mongoose');
 const { Schema } = mongoose;
+const { CTF_CONSTRAINTS, validateCTFScenario } = require('../schemas/scenarios/ctf-scenario.schema');
+const { LLMConfigSchema, BasicInfoSchema, GamificationConfigSchema, MetadataSchema } = require('../schemas/scenarios/base-scenario.schema');
 
 /**
  * Hint Sub-schema
@@ -203,20 +205,20 @@ const GameContentSchema = new Schema({
   description: {
     type: String,
     required: true,
-    minlength: 300,
-    maxlength: 600,
+    minlength: CTF_CONSTRAINTS.description.min_length,
+    maxlength: CTF_CONSTRAINTS.description.max_length,
     trim: true
   },
   background_story: {
     type: String,
-    minlength: 100,
-    maxlength: 300,
+    minlength: CTF_CONSTRAINTS.background_story.min_length,
+    maxlength: CTF_CONSTRAINTS.background_story.max_length,
     trim: true
   },
   flag: {
     type: String,
     required: true,
-    match: /^CTF\{[^\}]+\}$/,
+    match: CTF_CONSTRAINTS.flag.pattern,
     trim: true
   },
   flag_format: {
@@ -244,9 +246,9 @@ const GameContentSchema = new Schema({
     required: true,
     validate: {
       validator: function(hints) {
-        return hints.length >= 3 && hints.length <= 7;
+        return hints.length >= CTF_CONSTRAINTS.hints.min_count && hints.length <= CTF_CONSTRAINTS.hints.max_count;
       },
-      message: 'Must have between 3 and 7 hints'
+      message: `Must have between ${CTF_CONSTRAINTS.hints.min_count} and ${CTF_CONSTRAINTS.hints.max_count} hints`
     }
   },
   feedback_templates: {
@@ -258,170 +260,12 @@ const GameContentSchema = new Schema({
     required: true,
     validate: {
       validator: function(solutions) {
-        return solutions.length >= 1;
+        return solutions.length >= CTF_CONSTRAINTS.solutions.min_count;
       },
-      message: 'Must have at least 1 solution'
+      message: `Must have at least ${CTF_CONSTRAINTS.solutions.min_count} solution`
     }
   },
   educational_content: EducationalContentSchema
-}, { _id: false });
-
-/**
- * Basic Info Sub-schema
- */
-const BasicInfoSchema = new Schema({
-  title: {
-    type: String,
-    required: true,
-    minlength: 1,
-    maxlength: 200,
-    trim: true
-  },
-  topic: {
-    type: String,
-    required: true,
-    trim: true,
-    index: true // Index for faster queries
-  },
-  subtopic: {
-    type: String,
-    trim: true
-  },
-  difficulty: {
-    type: String,
-    enum: ['beginner', 'intermediate', 'advanced', 'expert'],
-    required: true,
-    index: true // Index for filtering
-  },
-  estimated_time: {
-    type: Number,
-    required: true,
-    min: 1
-  },
-  learning_objectives: {
-    type: [{ type: String }],
-    required: true,
-    validate: {
-      validator: function(objectives) {
-        return objectives.length >= 1;
-      },
-      message: 'Must have at least 1 learning objective'
-    }
-  },
-  tags: [{
-    type: String,
-    trim: true
-  }]
-}, { _id: false });
-
-/**
- * LLM Config Sub-schema
- */
-const LLMConfigSchema = new Schema({
-  preset: {
-    type: String,
-    enum: ['beginner-friendly', 'balanced', 'challenge', 'custom']
-  },
-  creativity: {
-    type: Number,
-    min: 0,
-    max: 1
-  },
-  hint_detail_level: {
-    type: Number,
-    min: 0,
-    max: 1
-  },
-  feedback_detail_level: {
-    type: Number,
-    min: 0,
-    max: 1
-  },
-  assessment_strictness: {
-    type: Number,
-    min: 0,
-    max: 1
-  },
-  explanation_depth: {
-    type: Number,
-    min: 0,
-    max: 1
-  },
-  hint_count: {
-    type: Number,
-    min: 3,
-    max: 7
-  },
-  narrative_style: {
-    type: String,
-    enum: ['realistic', 'gamified', 'academic']
-  },
-  communication_style: {
-    type: String,
-    enum: ['professional', 'friendly', 'mentor', 'peer']
-  }
-}, { _id: false });
-
-/**
- * Gamification Config Sub-schema
- */
-const GamificationConfigSchema = new Schema({
-  show_leaderboard: {
-    type: Boolean,
-    default: true
-  },
-  allow_retries: {
-    type: Boolean,
-    default: true
-  },
-  retry_penalty: {
-    type: Number,
-    default: 5,
-    min: 0
-  },
-  time_bonus_enabled: {
-    type: Boolean,
-    default: false
-  },
-  collaboration_mode: {
-    type: String,
-    enum: ['individual', 'team'],
-    default: 'individual'
-  }
-}, { _id: false });
-
-/**
- * Metadata Sub-schema
- */
-const MetadataSchema = new Schema({
-  created_at: {
-    type: Date,
-    default: Date.now
-  },
-  updated_at: {
-    type: Date,
-    default: Date.now
-  },
-  created_by: {
-    type: String,
-    required: true,
-    index: true // Index for querying instructor's scenarios
-  },
-  version: {
-    type: Number,
-    default: 1,
-    min: 1
-  },
-  status: {
-    type: String,
-    enum: ['draft', 'pending_review', 'published', 'archived'],
-    default: 'draft',
-    index: true // Index for filtering by status
-  },
-  llm_generated: {
-    type: Boolean,
-    default: false
-  }
 }, { _id: false });
 
 /**
@@ -609,53 +453,15 @@ async function createCTFScenario(scenarioData, instructorId) {
 
 /**
  * Helper function to validate CTF scenario data
+ * Delegates to schema's validateCTFScenario; skips game_content checks for drafts.
  * @param {Object} data - Scenario data to validate
  * @returns {{valid: boolean, errors: string[]}}
  */
 function validateCTFScenarioData(data) {
-  const errors = [];
-
-  // Validate description length
-  if (data.game_content?.description) {
-    const descLen = data.game_content.description.length;
-    if (descLen < 300 || descLen > 600) {
-      errors.push(`Description must be 300-600 characters (current: ${descLen})`);
-    }
+  if (!data.game_content) {
+    return { valid: true, errors: [] };
   }
-
-  // Validate flag format
-  if (data.game_content?.flag) {
-    if (!/^CTF\{[^\}]+\}$/.test(data.game_content.flag)) {
-      errors.push('Flag must match format CTF{...}');
-    }
-  }
-
-  // Validate hints count
-  if (data.game_content?.hints) {
-    const hintCount = data.game_content.hints.length;
-    if (hintCount < 3 || hintCount > 7) {
-      errors.push(`Must have 3-7 hints (current: ${hintCount})`);
-    }
-  }
-
-  // Validate solutions count
-  if (data.game_content?.solutions) {
-    if (data.game_content.solutions.length < 1) {
-      errors.push('Must have at least 1 solution');
-    }
-  }
-
-  // Validate learning objectives
-  if (data.basic_info?.learning_objectives) {
-    if (data.basic_info.learning_objectives.length < 1) {
-      errors.push('Must have at least 1 learning objective');
-    }
-  }
-
-  return {
-    valid: errors.length === 0,
-    errors
-  };
+  return validateCTFScenario(data);
 }
 
 module.exports = {
