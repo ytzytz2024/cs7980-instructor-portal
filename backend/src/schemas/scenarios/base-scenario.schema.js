@@ -80,9 +80,10 @@
  * @typedef {Object} LLMConfig
  * @property {'beginner-friendly' | 'balanced' | 'challenge' | 'custom'} preset - Preset selection
  * @property {number} creativity - How varied/creative the responses are (0.0 - 1.0)
- * @property {number} hint_detail_level - How detailed the hints are (0.0 - 1.0)
- * @property {number} feedback_detail_level - How detailed the feedback is (0.0 - 1.0)
- * @property {number} explanation_depth - Depth of explanations (0.0 - 1.0)
+ * @property {number} hint_detail_level - How detailed the hints are (0.0 - 1.0, Minimal→Detailed)
+ * @property {number} feedback_detail_level - How detailed the feedback is (0.0 - 1.0, Brief→Comprehensive)
+ * @property {number} assessment_strictness - Strictness of answer validation (0.0 - 1.0, Lenient→Strict)
+ * @property {number} explanation_depth - Depth of explanations (0.0 - 1.0, Surface→Deep Dive)
  * @property {number} hint_count - 3-7
  * @property {'realistic' | 'gamified' | 'academic'} narrative_style
  * @property {'professional' | 'friendly' | 'mentor' | 'peer'} communication_style
@@ -96,6 +97,7 @@ const LLM_PRESET_DEFAULTS = {
     creativity: 0.5,
     hint_detail_level: 0.8,
     feedback_detail_level: 0.9,
+    assessment_strictness: 0.3,
     explanation_depth: 0.8,
     hint_count: 5,
     narrative_style: 'gamified',
@@ -105,6 +107,7 @@ const LLM_PRESET_DEFAULTS = {
     creativity: 0.6,
     hint_detail_level: 0.6,
     feedback_detail_level: 0.7,
+    assessment_strictness: 0.5,
     explanation_depth: 0.6,
     hint_count: 5,
     narrative_style: 'realistic',
@@ -114,6 +117,7 @@ const LLM_PRESET_DEFAULTS = {
     creativity: 0.7,
     hint_detail_level: 0.3,
     feedback_detail_level: 0.5,
+    assessment_strictness: 0.8,
     explanation_depth: 0.4,
     hint_count: 3,
     narrative_style: 'realistic',

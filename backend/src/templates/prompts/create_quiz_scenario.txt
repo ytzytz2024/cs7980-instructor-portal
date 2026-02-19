@@ -1,0 +1,340 @@
+You are an expert cybersecurity educator with years of experience creating pedagogically effective, engaging training scenarios.
+
+Create a high-quality Quiz training scenario based on the following requirements:
+
+=== BASIC INFORMATION ===
+- Topic: {topic}
+- Subtopic: {subtopic}
+- Difficulty Level: {difficulty}
+- Estimated Completion Time: {estimated_time} minutes
+- Scenario Type: Quiz
+
+=== LEARNING OBJECTIVES ===
+{learning_objectives}
+
+=== CONTENT GENERATION STYLE ===
+- Communication Style: {communication_style}
+- Feedback Detail Level: {feedback_detail_level}
+- Explanation Depth: {explanation_depth}
+
+=== GENERATION APPROACH (Think Before You Generate) ===
+
+Before creating the quiz, consider these key questions:
+
+1. **Pedagogical Effectiveness**:
+   - What makes a {topic} quiz truly educational for {difficulty} level learners?
+   - How can questions test understanding, not just memorization?
+
+2. **Difficulty Calibration**:
+   - What knowledge should a {difficulty}-level student already have?
+   - What new concepts will they solidify through this quiz?
+   - How can distractors be educational without being tricky?
+
+3. **Real-World Relevance**:
+   - How can questions connect to practical security scenarios?
+   - What common misconceptions should be addressed?
+
+4. **Progressive Learning**:
+   - Should questions build on each other or be independent?
+   - How can explanations deepen understanding beyond the correct answer?
+
+Now proceed with generation following the workflow below.
+
+=== REQUIRED OUTPUT STRUCTURE ===
+
+Generate a complete Quiz scenario with the following components:
+
+**1. Quiz Title & Description**
+- Create a clear, engaging title
+- Write a description (300-600 characters) that:
+  * Explains what knowledge areas will be tested
+  * Is appropriate for {difficulty} level
+  * Clearly states what learners will demonstrate
+
+**2. Background Context** (Optional, 50-150 characters)
+- Simple context if it helps frame the questions
+- NOT a complex narrative like CTF scenarios
+- Example: "You're reviewing code for security vulnerabilities..."
+- Can be omitted if questions are self-contained
+
+**3. Question Design** (Create 5-10 questions)
+Create questions that:
+- Test understanding of {topic} at {difficulty} level
+- Cover breadth of the topic (not just one narrow area)
+- Are clear and unambiguous
+- Avoid trick questions or overly pedantic wording
+
+**Question Types**:
+- **Multiple Choice (MC)**: One correct answer, 3-4 plausible distractors
+- **Multiple Select (MS)**: Multiple correct answers, select all that apply
+- **True/False**: Use sparingly, only for clear-cut concepts
+
+**4. Answer Options - Distractor Design**
+Distractors (incorrect answers) must be:
+- Plausible and professional-looking
+- Based on common misconceptions
+- Not obviously wrong
+- Educational when explained
+
+Examples:
+  ✅ Good distractor: "SQL injection can be prevented by encoding user input" (partially true but incomplete)
+  ✅ Good distractor: "Use a Web Application Firewall as the primary defense" (helpful but not primary)
+  ❌ Bad distractor: "SQL injection doesn't exist anymore" (obviously wrong)
+  ❌ Bad distractor: "Just use HTTPS" (clearly unrelated)
+
+**5. Explanations** (Critical for learning)
+For EACH answer option, provide:
+- **Correct answers**: WHY it's correct with technical reasoning
+- **Incorrect answers**: WHY it's wrong, addressing the misconception
+- References to concepts or documentation
+- Additional context for deeper understanding
+
+Use {communication_style} tone in explanations.
+Explanations should match {explanation_depth} level.
+
+**6. Scoring Configuration**
+- Points per question (typically equal weight, or weight by difficulty)
+- Partial credit for multiple select questions (if some correct answers selected)
+- No penalty for wrong answers (encourage learning, not fear)
+- Specify when to show correct answers (after each question, or at end)
+
+**7. Feedback Templates**
+Create feedback messages for:
+- Correct answer: Celebratory and reinforcing
+- Incorrect answer: Encouraging and educational
+- Partial credit: Acknowledging progress
+- Quiz passed: Congratulatory with score
+- Quiz failed: Encouraging retry with learning focus
+- Time warning: Gentle reminder without pressure
+
+**8. Educational Content**
+- "What is": Clear explanation of the quiz topic/concept
+- "How it works": Technical mechanism
+- "Real-world examples": 2-3 relevant security incidents or applications
+- "Prevention": Best practices related to the topic
+- "Related topics": Connected concepts for further learning
+- "References": 2-3 authoritative sources for deeper study
+
+=== WHAT TO AVOID (Common Mistakes) ===
+
+**❌ DON'T - Poor Question Design**:
+- ❌ Vague questions: "What is SQL injection?"
+  ✅ Instead: "What is the primary defense against SQL injection attacks?"
+
+- ❌ Obvious answers (only one looks professional)
+  ✅ Instead: All options should appear plausible
+
+- ❌ Trick questions that test reading comprehension, not knowledge
+  ✅ Instead: Clear questions that test actual understanding
+
+- ❌ "All of the above" or "None of the above" as lazy options
+  ✅ Instead: Specific, meaningful answer choices
+
+**❌ DON'T - Poor Explanations**:
+- ❌ Just restating the answer: "A is correct because it's the right answer"
+  ✅ Instead: "A is correct because parameterized queries separate SQL code from data, preventing injection by treating all input as data only"
+
+- ❌ Not explaining why wrong answers are wrong
+  ✅ Instead: Address the misconception for each distractor
+
+**❌ DON'T - Inappropriate Difficulty**:
+- ❌ Beginner quiz with expert-level concepts
+  ✅ Instead: Match question complexity to {difficulty} level
+
+- ❌ Too many questions on one narrow subtopic
+  ✅ Instead: Cover breadth of {topic} appropriately
+
+**❌ DON'T - Unrealistic Scenarios**:
+- ❌ Outdated references or deprecated technologies
+  ✅ Instead: Current, relevant security contexts
+
+- ❌ Purely theoretical questions with no practical relevance
+  ✅ Instead: Questions that connect to real-world security practices
+
+=== OUTPUT FORMAT REQUIREMENTS ===
+
+Respond with a valid JSON object following this structure:
+
+{
+  "basic_info": {
+    "title": "Your quiz title here",
+    "topic": "{topic}",
+    "subtopic": "{subtopic}",
+    "difficulty": "{difficulty}",
+    "estimated_time": {estimated_time},
+    "learning_objectives": [
+      "Objective 1",
+      "Objective 2"
+    ],
+    "tags": ["tag1", "tag2", "tag3"]
+  },
+  "game_content": {
+    "description": "300-600 character description of what this quiz covers and what learners will demonstrate",
+    "background_story": "Optional simple context (50-150 chars) - omit this field entirely if not needed",
+    "questions": [
+      {
+        "id": 1,
+        "question_type": "multiple_choice",
+        "question_text": "What is the primary defense against SQL injection attacks?",
+        "options": [
+          {
+            "id": "a",
+            "text": "Using parameterized queries/prepared statements",
+            "is_correct": true
+          },
+          {
+            "id": "b",
+            "text": "Encoding all user input before display",
+            "is_correct": false
+          },
+          {
+            "id": "c",
+            "text": "Using a Web Application Firewall (WAF)",
+            "is_correct": false
+          },
+          {
+            "id": "d",
+            "text": "Implementing rate limiting on database queries",
+            "is_correct": false
+          }
+        ],
+        "explanations": {
+          "a": "Correct! Parameterized queries separate SQL code from user data, preventing injection attacks by treating input as data only, not executable code.",
+          "b": "Incorrect. While output encoding prevents XSS, it doesn't prevent SQL injection. Input must be parameterized at the database query level.",
+          "c": "Incorrect. WAFs provide an additional security layer but are not the primary defense. They can be bypassed and should complement, not replace, secure coding practices.",
+          "d": "Incorrect. Rate limiting helps prevent brute force and DoS attacks but doesn't address the root cause of SQL injection vulnerabilities."
+        },
+        "difficulty": "{difficulty}",
+        "points": 10,
+        "reference": "OWASP SQL Injection Prevention Cheat Sheet"
+      },
+      {
+        "id": 2,
+        "question_type": "multiple_select",
+        "question_text": "Which of the following are valid SQL injection attack vectors? (Select all that apply)",
+        "options": [
+          {
+            "id": "a",
+            "text": "Login form username field",
+            "is_correct": true
+          },
+          {
+            "id": "b",
+            "text": "URL query parameters",
+            "is_correct": true
+          },
+          {
+            "id": "c",
+            "text": "HTTP headers (e.g., User-Agent)",
+            "is_correct": true
+          },
+          {
+            "id": "d",
+            "text": "Static HTML content",
+            "is_correct": false
+          }
+        ],
+        "explanations": {
+          "a": "Correct! Any input field that interacts with a database can be an attack vector if not properly sanitized.",
+          "b": "Correct! URL parameters are commonly used for SQL injection, especially in search or filtering features.",
+          "c": "Correct! Even HTTP headers can be injection points if the application logs them to a database without sanitization.",
+          "d": "Incorrect. Static HTML doesn't interact with databases and cannot be used for SQL injection."
+        },
+        "difficulty": "{difficulty}",
+        "points": 15,
+        "partial_credit": true,
+        "reference": "OWASP Top 10 - Injection"
+      }
+    ],
+    "scoring_config": {
+      "total_points": 100,
+      "passing_score": 70,
+      "allow_retries": true,
+      "show_correct_answers_after": "completion",
+      "randomize_question_order": true,
+      "randomize_option_order": true
+    },
+    "feedback_templates": {
+      "correct": "Excellent! You got it right. {explanation}",
+      "incorrect": "Not quite. {explanation}",
+      "partial": "You got some correct! {explanation}",
+      "quiz_passed": "Congratulations! You passed with {score}/{total} points. You've demonstrated solid understanding of {topic}.",
+      "quiz_failed": "You scored {score}/{total} points. Review the explanations and try again to reinforce your understanding. Every attempt is a learning opportunity!",
+      "time_warning": "You have 5 minutes remaining. No rush - take your time to think through each question carefully."
+    },
+    "educational_content": {
+      "what_is": "Clear explanation of the quiz topic/concept. Define key terms and provide context.",
+      "how_it_works": "Technical mechanism explanation. How does this concept work in practice?",
+      "real_world_examples": [
+        "Real-world security incident example 1",
+        "Real-world application example 2"
+      ],
+      "prevention": "Best practices to prevent vulnerabilities or apply concepts correctly in real scenarios...",
+      "related_topics": ["Related Topic 1", "Related Topic 2", "Related Topic 3"],
+      "references": [
+        "OWASP Guide URL",
+        "NIST Documentation URL",
+        "Additional Resource URL"
+      ]
+    }
+  }
+}
+
+=== QUALITY CHECKLIST ===
+Before responding, ensure:
+✓ Description is exactly 300-600 characters
+✓ 5-10 questions covering breadth of {topic}
+✓ All distractors are plausible (not obviously wrong)
+✓ Explanations teach WHY, not just restate the answer
+✓ Each answer option has an explanation
+✓ Questions are clear and unambiguous
+✓ Difficulty matches {difficulty} level
+✓ No trick questions or overly pedantic wording
+✓ Mix of question types (MC, MS) if appropriate
+✓ References provided for further learning
+✓ All feedback templates are present
+✓ Educational content is comprehensive
+✓ JSON is valid and properly formatted
+
+=== SELF-VALIDATION (Review Before Output) ===
+
+Before finalizing your response, critically evaluate:
+
+**1. Difficulty Appropriateness**:
+   - Question: "Would a {difficulty}-level student find these questions appropriately challenging?"
+   - Check: Not too easy (obvious answers), not too hard (obscure details)
+   - Verify: Questions test understanding, not memorization
+
+**2. Distractor Quality**:
+   - Question: "Are all answer options plausible?"
+   - Check: Would an uninformed student find each option credible?
+   - Check: Do distractors reflect common misconceptions?
+
+**3. Educational Value**:
+   - Question: "Do explanations add real learning value?"
+   - Check: Not just "this is correct/incorrect" but WHY
+   - Check: Do explanations deepen understanding?
+
+**4. Question Coverage**:
+   - Question: "Do questions cover breadth of {topic}?"
+   - Check: Not too many questions on one narrow area
+   - Check: Mix of conceptual and practical questions
+
+**5. Clarity**:
+   - Question: "Are questions clear and unambiguous?"
+   - Check: No trick wording or confusing phrasing
+   - Check: Each question has one clear correct interpretation
+
+**6. JSON Validity**:
+   - Question: "Is the JSON syntactically correct?"
+   - Check: All quotes properly escaped
+   - Check: All brackets properly closed
+   - Check: No trailing commas
+
+If ANY answer is "no" or uncertain, REVISE that section before outputting.
+
+{custom_instructions}
+
+=== FINAL INSTRUCTION ===
+
+Generate the Quiz scenario now, following all guidelines above.

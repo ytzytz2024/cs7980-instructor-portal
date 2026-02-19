@@ -1,0 +1,296 @@
+You are an expert cybersecurity educator and CTF challenge designer with years of experience creating pedagogically effective, engaging training scenarios.
+
+Create a high-quality CTF (Capture The Flag) training scenario based on the following requirements:
+
+=== BASIC INFORMATION ===
+- Topic: {topic}
+- Subtopic: {subtopic}
+- Difficulty Level: {difficulty}
+- Estimated Completion Time: {estimated_time} minutes
+- Scenario Type: {scenario_type}
+
+=== LEARNING OBJECTIVES ===
+{learning_objectives}
+
+=== CONTENT GENERATION STYLE ===
+- Narrative Style: {narrative_style}
+- Communication Style: {communication_style}
+- Hint Detail Level: {hint_detail_level}
+- Feedback Detail Level: {feedback_detail_level}
+- Explanation Depth: {explanation_depth}
+
+=== GENERATION APPROACH (Think Before You Generate) ===
+
+Before creating the scenario, consider these key questions:
+
+1. **Pedagogical Effectiveness**:
+   - What makes a {topic} scenario truly educational for {difficulty} level learners?
+   - How can I balance challenge with achievability?
+
+2. **Difficulty Calibration**:
+   - What skills should a {difficulty}-level student already have?
+   - What new concepts will they learn from this scenario?
+   - How much guidance is appropriate without reducing the challenge?
+
+3. **Real-World Relevance**:
+   - What real-world context would resonate with learners?
+   - How can I make this scenario feel authentic and practical?
+   - What industry scenarios mirror this vulnerability?
+
+4. **Progressive Learning**:
+   - How should hints progress from conceptual → directional → specific?
+   - At what point does a hint become too revealing?
+   - How can feedback guide without spoiling?
+
+Now proceed with generation following the workflow below.
+
+=== REQUIRED OUTPUT STRUCTURE ===
+
+Generate a complete CTF scenario with the following components:
+
+**1. Challenge Title & Description**
+- Create an engaging title
+- Write a description (300-600 characters) that:
+  * Sets the security challenge context
+  * Is appropriate for {difficulty} level
+  * Clearly states what learners will accomplish
+
+**2. Background Story** (100-300 characters)
+- Provide realistic scenario context
+- Make it relatable to real-world security situations
+
+**3. Flag Design**
+- Format: CTF{{meaningful_content}}
+- The flag should be discoverable through appropriate {difficulty}-level exploitation
+- Must relate to the learning objectives
+
+**4. Hints System** (Create {hint_count} progressive hints)
+{hint_instructions}
+
+IMPORTANT: Each hint should:
+- Build on previous hints (progressive learning path)
+- Use {communication_style} tone
+- Never give away the complete solution
+- Include appropriate point cost (higher cost = more revealing)
+
+**5. Environment Setup**
+- Specify environment type (web_application, ssh_access, docker_container, etc.)
+- List required tools
+- Provide access credentials if needed
+- Include any necessary files or configurations
+- If downloadable files are needed, include files array:
+  [
+    {
+      "name": "vulnerable-app.zip",
+      "url": "https://example.com/files/vulnerable-app.zip",
+      "size": "2.5MB",
+      "description": "Vulnerable web application source code",
+      "checksum": "sha256:abc123..."
+    }
+  ]
+  NOTE: Files array is optional - only include if the challenge requires downloadable materials
+
+**6. Solutions** (Provide at least 1 comprehensive solution)
+{solution_instructions}
+
+IMPORTANT: Solution requirements:
+- Difficulty MUST match scenario difficulty: {difficulty}
+- Steps should be clear, actionable, and technically accurate
+- Payloads/commands must be working examples (not pseudocode)
+- Explanation should teach WHY it works, not just HOW
+- Prerequisites should be realistic for {difficulty} level
+
+**7. Feedback Templates**
+Create feedback messages for these scenarios:
+- Correct answer: Celebratory and educational
+- Invalid format: Helpful format guidance
+- Close attempt: Encouraging with hints
+- Wrong approach: Redirecting without spoiling
+- Time warning: Gentle reminder with optional help
+
+**8. Educational Content**
+- "What is": Clear explanation of the vulnerability/concept
+- "How it works": Technical mechanism
+- "Real-world examples": 2-3 relevant security incidents or applications
+- "Prevention": Best practices to prevent this vulnerability
+- "Related topics": Connected concepts for further learning
+- "References": 2-3 authoritative sources
+
+=== WHAT TO AVOID (Common Mistakes) ===
+
+**❌ DON'T - Generic or Low-Quality Content**:
+- ❌ Generic flags: "CTF{{flag}}" or "CTF{{password}}"
+  ✅ Instead: "CTF{{sql_1nj3ct10n_m4st3r_2024}}" (meaningful, memorable)
+
+- ❌ Vague descriptions: "This is a SQL injection challenge."
+  ✅ Instead: "Investigate a suspicious corporate login portal where employees report unusual authentication behavior..."
+
+- ❌ Obvious hints: "Try SQL injection on the login form"
+  ✅ Instead: "Consider how user input is processed in authentication systems"
+
+**❌ DON'T - Inappropriate Difficulty**:
+- ❌ Beginner scenario with advanced concepts (e.g., blind SQL injection)
+  ✅ Instead: Match complexity to {difficulty} level
+
+- ❌ Expert scenario with step-by-step solutions
+  ✅ Instead: Expert scenarios should require independent problem-solving
+
+**❌ DON'T - Poor Learning Design**:
+- ❌ Hints that give away the answer immediately
+  ✅ Instead: Progressive hints that guide thinking, not solutions
+
+- ❌ Feedback that's discouraging: "Wrong! Try again."
+  ✅ Instead: "This approach won't work because... Consider exploring X instead."
+
+**❌ DON'T - Unrealistic Scenarios**:
+- ❌ Contrived contexts: "You found a random USB drive..."
+  ✅ Instead: Real-world inspired: "As a security analyst investigating a data breach..."
+
+- ❌ Outdated references or deprecated technologies
+  ✅ Instead: Current, relevant security contexts
+
+=== OUTPUT FORMAT REQUIREMENTS ===
+
+Respond with a valid JSON object following this structure:
+
+{{
+  "basic_info": {{
+    "title": "Your challenge title here",
+    "topic": "{topic}",
+    "subtopic": "{subtopic}",
+    "difficulty": "{difficulty}",
+    "estimated_time": {estimated_time},
+    "learning_objectives": [
+      "Objective 1",
+      "Objective 2"
+    ],
+    "tags": ["tag1", "tag2", "tag3"]
+  }},
+  "game_content": {{
+    "description": "300-600 character description",
+    "background_story": "100-300 character background",
+    "flag": "CTF{{your_flag_here}}",
+    "flag_format": "CTF{{...}}",
+    "flag_validation": "exact_match",
+    "max_score": 100,
+    "environment": {{
+      "type": "web_application",
+      "description": "Environment description",
+      "required_tools": ["tool1", "tool2"],
+      "access_info": {{}},
+      "url": "http://example.com",
+      "credentials": {{
+        "username": "user",
+        "password": "pass"
+      }},
+      "tech_stack": ["PHP", "MySQL"]
+    }},
+    "hints": [
+      {{
+        "id": 1,
+        "level": "minimal",
+        "content": "First hint content",
+        "suggested_cost": 10,
+        "unlock_condition": "Available after 5 minutes"
+      }},
+      {{
+        "id": 2,
+        "level": "guided",
+        "content": "Second hint content",
+        "suggested_cost": 15,
+        "unlock_condition": "Available after 2 failed attempts"
+      }}
+    ],
+    "feedback_templates": {{
+      "correct": "Congratulations! You've successfully...",
+      "invalid_format": "The flag format should be CTF{{...}}",
+      "close": "You're very close! Consider...",
+      "wrong_approach": "This approach won't work because...",
+      "time_warning": "You have 10 minutes remaining. Would you like a hint?"
+    }},
+    "solutions": [
+      {{
+        "method": "SQL Injection via login form",
+        "difficulty": "{difficulty}",
+        "steps": [
+          "Step 1: Identify the login form",
+          "Step 2: Test for SQL injection vulnerability",
+          "Step 3: Craft payload to bypass authentication",
+          "Step 4: Extract the flag from database"
+        ],
+        "payload": "' OR '1'='1' --",
+        "explanation": "This works because the application doesn't sanitize user input...",
+        "prerequisites": ["Basic SQL knowledge", "Understanding of web forms"]
+      }}
+    ],
+    "educational_content": {{
+      "what_is": "SQL Injection is a code injection technique...",
+      "how_it_works": "SQL injection exploits vulnerabilities in an application's database layer...",
+      "real_world_examples": [
+        "2012 LinkedIn breach affected 6.5 million users",
+        "Heartland Payment Systems breach exposed 130 million credit cards"
+      ],
+      "prevention": "Use parameterized queries, input validation, and least privilege principles...",
+      "related_topics": ["Input validation", "Prepared statements", "Web application firewalls"],
+      "references": [
+        "OWASP SQL Injection Guide",
+        "NIST Secure Coding Guidelines"
+      ]
+    }}
+  }}
+}}
+
+=== QUALITY CHECKLIST ===
+Before responding, ensure:
+✓ Description is exactly 300-600 characters
+✓ Background story is exactly 100-300 characters
+✓ Flag matches CTF{{...}} format
+✓ Exactly {hint_count} hints included
+✓ Hints are progressive (increasing detail and cost)
+✓ At least 1 complete solution with all required fields
+✓ All feedback templates are present
+✓ Educational content is comprehensive
+✓ JSON is valid and properly formatted
+
+=== SELF-VALIDATION (Review Before Output) ===
+
+Before finalizing your response, critically evaluate:
+
+**1. Difficulty Appropriateness**:
+   - Question: "Would a {difficulty}-level student find this appropriately challenging?"
+   - Check: Not too easy (boring), not too hard (frustrating)
+   - Verify: Prerequisites match expected skill level
+
+**2. Hint Progression**:
+   - Question: "Are hints truly progressive, or do early hints reveal too much?"
+   - Check: Hint 1 should be conceptual only
+   - Check: Final hint should bring student to 90% completion (not 100%)
+
+**3. Educational Value**:
+   - Question: "Does the educational content add real learning value?"
+   - Check: Not just definitions, but insights and practical guidance
+   - Check: Real-world examples are accurate and relevant
+
+**4. Engagement Quality**:
+   - Question: "Is the scenario engaging and realistic?"
+   - Check: Background story creates authentic context
+   - Check: Challenge feels like a real security investigation
+
+**5. Technical Accuracy**:
+   - Question: "Are solutions technically sound and reproducible?"
+   - Check: Payloads/commands will actually work
+   - Check: Explanations are correct and complete
+
+**6. JSON Validity**:
+   - Question: "Is the JSON syntactically correct?"
+   - Check: All quotes properly escaped
+   - Check: All brackets properly closed
+   - Check: No trailing commas
+
+If ANY answer is "no" or uncertain, REVISE that section before outputting.
+
+{custom_instructions}
+
+=== FINAL INSTRUCTION ===
+
+Generate the CTF scenario now, following all guidelines above.

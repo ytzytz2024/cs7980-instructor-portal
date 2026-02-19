@@ -10,6 +10,18 @@ const app = express();
 app.use(cors());
 app.use(bodyParser.json());
 
+// ── Instructor Portal API Routes ──────────────────────────────────
+const authRoutes = require('./src/routes/auth.routes');
+const scenariosRoutes = require('./src/routes/scenarios.routes');
+const templatesRoutes = require('./src/routes/templates.routes');
+const analyticsRoutes = require('./src/routes/analytics.routes');
+
+app.use('/api/instructor', authRoutes);
+app.use('/api/scenarios', scenariosRoutes);
+app.use('/api/templates', templatesRoutes);
+app.use('/api/analytics', analyticsRoutes);
+// ─────────────────────────────────────────────────────────────────
+
 mongoose.connect(process.env.MONGODB_PATH)
     .then(() => console.log('MongoDB connected'))
     .catch(err => console.error('MongoDB connection error:', err));

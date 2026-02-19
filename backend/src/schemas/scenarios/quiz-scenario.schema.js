@@ -222,40 +222,6 @@ function normalizeHints(hints) {
 }
 
 /**
- * Transform frontend game format to database format
- * Maps gamification's scenario format to our schema
- * @param {Object} gameScenario - Scenario from gamification team
- * @returns {QuizScenario}
- */
-function fromGameFormat(gameScenario) {
-  return {
-    scenario_id: gameScenario.scenario_id,
-    scenario_type: 'quiz',
-    basic_info: {
-      title: gameScenario.mission_prompt.substring(0, 100), // Use first 100 chars as title
-      topic: gameScenario.topic,
-      subtopic: gameScenario.subtopic || '',
-      difficulty: 'intermediate', // Default, should be set by instructor
-      estimated_time: 15, // Default, should be set by instructor
-      learning_objectives: [] // Should be filled by instructor
-    },
-    game_content: {
-      task_type: gameScenario.task_type,
-      description: gameScenario.mission_prompt,
-      hints: gameScenario.hints || [],
-      options: gameScenario.options,
-      correct_answer: gameScenario.correct_answer,
-      starter_code: gameScenario.starter_code,
-      answer_key: gameScenario.answer_key,
-      feedback_templates: {
-        correct: 'Correct! Well done.',
-        incorrect: 'Not quite right. Try again.'
-      }
-    }
-  };
-}
-
-/**
  * Transform database format to frontend game format
  * Maps our schema to gamification's expected format
  * @param {QuizScenario} dbScenario - Scenario from database
@@ -275,7 +241,12 @@ function toGameFormat(dbScenario) {
 
   // Add task-type specific fields
   if (dbScenario.game_content.task_type === 'mcq') {
-    gameScenario.options = dbScenario.game_content.options;
+    // Map is_correct → correct to match gamification team's scenario-schema.md
+    gameScenario.options = (dbScenario.game_content.options || []).map(opt => ({
+      id: opt.id,
+      text: opt.text,
+      correct: opt.is_correct
+    }));
     gameScenario.correct_answer = dbScenario.game_content.correct_answer;
   } else if (dbScenario.game_content.task_type === 'sql') {
     gameScenario.starter_code = dbScenario.game_content.starter_code;
@@ -292,6 +263,5 @@ module.exports = {
   isQuizScenario,
   validateQuizScenario,
   normalizeHints,
-  fromGameFormat,
   toGameFormat
 };
