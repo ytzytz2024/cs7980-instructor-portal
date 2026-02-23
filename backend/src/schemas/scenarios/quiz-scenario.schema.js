@@ -3,8 +3,8 @@
  * Integrates requirements from gamification team
  *
  * @author Ying Wang
- * @date 2026-02-12
- * @version 1.0
+ * @date 2026-02-23
+ * @version 2.0
  *
  * Note: This schema integrates with the gamification team's scenario-schema.md
  * Field mapping:
@@ -241,12 +241,7 @@ function toGameFormat(dbScenario) {
 
   // Add task-type specific fields
   if (dbScenario.game_content.task_type === 'mcq') {
-    // Map is_correct → correct to match gamification team's scenario-schema.md
-    gameScenario.options = (dbScenario.game_content.options || []).map(opt => ({
-      id: opt.id,
-      text: opt.text,
-      correct: opt.is_correct
-    }));
+    gameScenario.options = dbScenario.game_content.options || [];
     gameScenario.correct_answer = dbScenario.game_content.correct_answer;
   } else if (dbScenario.game_content.task_type === 'sql') {
     gameScenario.starter_code = dbScenario.game_content.starter_code;

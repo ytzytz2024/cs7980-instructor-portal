@@ -2,9 +2,6 @@
  * Quiz Scenario Mongoose Model
  * MongoDB schema definition for Quiz scenarios (MCQ, SQL, Conceptual)
  *
- * @author Ying Wang
- * @date 2026-02-17
- * @version 1.0
  */
 
 const mongoose = require('mongoose');
@@ -55,7 +52,7 @@ const MCQOptionSchema = new Schema({
     trim: true,
     maxlength: QUIZ_CONSTRAINTS.mcq.option_text.max_length
   },
-  is_correct: {
+  correct: {
     type: Boolean,
     required: true,
     default: false
@@ -195,6 +192,13 @@ const QuizScenarioSchema = new Schema({
     immutable: true
   },
 
+  // Quiz-specific: set by instructor when creating the draft (before LLM generation)
+  task_type: {
+    type: String,
+    enum: ['mcq', 'sql', 'conceptual'],
+    required: true
+  },
+
   basic_info: {
     type: BasicInfoSchema,
     required: true
@@ -232,6 +236,7 @@ QuizScenarioSchema.index({ 'basic_info.difficulty': 1 });
 QuizScenarioSchema.index({ 'metadata.status': 1 });
 QuizScenarioSchema.index({ 'metadata.created_by': 1 });
 QuizScenarioSchema.index({ 'metadata.created_at': -1 });
+QuizScenarioSchema.index({ task_type: 1 });
 
 /**
  * Pre-save middleware
@@ -247,6 +252,13 @@ QuizScenarioSchema.pre('save', function(next) {
   const requiresContent = ['pending_review', 'published'].includes(this.metadata.status);
   if (requiresContent && !this.game_content) {
     return next(new Error('game_content is required for pending_review and published scenarios'));
+  }
+
+  // Enforce task_type consistency: game_content.task_type must match root task_type
+  if (this.game_content && this.game_content.task_type !== this.task_type) {
+    return next(new Error(
+      `game_content.task_type "${this.game_content.task_type}" does not match scenario task_type "${this.task_type}"`
+    ));
   }
 
   next();
