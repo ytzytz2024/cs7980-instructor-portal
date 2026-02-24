@@ -7,6 +7,7 @@ const { CTFScenarioModel, createCTFScenario, validateCTFScenarioData } = require
 const { QuizScenarioModel, createQuizScenario, validateQuizScenarioData } = require('./QuizScenario.model');
 const { InstructorModel } = require('./Instructor.model');
 const { ScenarioTemplateModel, TEMPLATE_CATEGORIES } = require('./ScenarioTemplate.model');
+const { GameScenarioModel } = require('./GameScenario.model');
 
 module.exports = {
   CTFScenarioModel,
@@ -17,5 +18,6 @@ module.exports = {
   validateQuizScenarioData,
   InstructorModel,
   ScenarioTemplateModel,
-  TEMPLATE_CATEGORIES
+  TEMPLATE_CATEGORIES,
+  GameScenarioModel
 };
