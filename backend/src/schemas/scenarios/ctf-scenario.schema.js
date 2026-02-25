@@ -207,8 +207,30 @@ function validateCTFScenario(scenario) {
   };
 }
 
+/**
+ * Convert a stored CTF scenario document to the flat game format
+ * expected by the gamification team (matches game_scenarios collection shape).
+ * @param {Object} s - CTF scenario plain object (result of .toObject())
+ * @returns {Object} flat game-format document
+ */
+function toCTFGameFormat(s) {
+  return {
+    scenario_id:      s.scenario_id,
+    scenario_type:    'ctf',
+    topic:            s.basic_info.topic,
+    subtopic:         s.basic_info.subtopic,
+    difficulty:       s.basic_info.difficulty,
+    mission_prompt:   s.game_content.description,
+    background_story: s.game_content.background_story,
+    flag_format:      s.game_content.flag_format,
+    hints:            (s.game_content.hints || []).map(h => typeof h === 'string' ? h : h.content),
+    environment:      s.game_content.environment
+  };
+}
+
 module.exports = {
   CTF_CONSTRAINTS,
   isCTFScenario,
-  validateCTFScenario
+  validateCTFScenario,
+  toCTFGameFormat
 };

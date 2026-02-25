@@ -16,6 +16,7 @@ const { CTFScenarioModel, QuizScenarioModel, ScenarioTemplateModel, GameScenario
 const { generateMockContent } = require('../utils/mock-llm');
 const { callLLM } = require('../utils/llm-client');
 const { toGameFormat } = require('../schemas/scenarios/quiz-scenario.schema');
+const { toCTFGameFormat } = require('../schemas/scenarios/ctf-scenario.schema');
 
 const router = express.Router();
 router.use(authMiddleware);
@@ -23,25 +24,6 @@ router.use(authMiddleware);
 // ─────────────────────────────────────────────
 // Helpers for game_scenarios sync
 // ─────────────────────────────────────────────
-
-/**
- * Build flat CTF game-format from a CTF scenario document object.
- * Mirrors the format in game.routes.js.
- */
-function toCTFGameFormat(s) {
-  return {
-    scenario_id:      s.scenario_id,
-    scenario_type:    'ctf',
-    topic:            s.basic_info.topic,
-    subtopic:         s.basic_info.subtopic,
-    difficulty:       s.basic_info.difficulty,
-    mission_prompt:   s.game_content.description,
-    background_story: s.game_content.background_story,
-    flag_format:      s.game_content.flag_format,
-    hints:            (s.game_content.hints || []).map(h => typeof h === 'string' ? h : h.content),
-    environment:      s.game_content.environment
-  };
-}
 
 /**
  * Upsert a published scenario into the game_scenarios collection.
