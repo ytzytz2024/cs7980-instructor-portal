@@ -9,7 +9,7 @@ Validation logic and shared Mongoose sub-schemas for all scenario types.
 
 ```
 schemas/
-├── scenario-template.schema.js     # ScenarioTemplate validation + TEMPLATE_CATEGORIES
+├── scenario-template.schema.js     # ScenarioTemplate validation + constraints
 └── scenarios/
     ├── index.js                    # Re-exports all scenario schemas
     ├── base-scenario.schema.js     # Shared Mongoose sub-schemas (BasicInfo, Metadata, LLMConfig, ...)
@@ -93,13 +93,14 @@ const { QUIZ_CONSTRAINTS, validateQuizScenario, toGameFormat } = require('./quiz
 ### `scenario-template.schema.js`
 
 ```js
-const { TEMPLATE_CATEGORIES, validateScenarioTemplate } = require('./scenario-template.schema');
+const { validateTemplate, DEFAULT_TEMPLATE_LLM_CONFIG } = require('./scenario-template.schema');
 ```
 
 | Export | Description |
 |---|---|
-| `TEMPLATE_CATEGORIES` | List of valid template category strings |
-| `validateScenarioTemplate(data)` | Returns `{ valid: boolean, errors: string[] }` |
+| `TEMPLATE_CONSTRAINTS` | Max length rules for template name, description, custom_instructions |
+| `validateTemplate(data)` | Returns `{ valid: boolean, errors: string[] }` |
+| `DEFAULT_TEMPLATE_LLM_CONFIG` | Default LLM config values for new templates (balanced preset) |
 
 Instructors can save reusable LLM generation configurations as templates.
 

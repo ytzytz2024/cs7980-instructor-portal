@@ -9,7 +9,7 @@
 
 const mongoose = require('mongoose');
 const { Schema } = mongoose;
-const { TEMPLATE_CATEGORIES, TEMPLATE_CONSTRAINTS } = require('../schemas/scenario-template.schema');
+const { TEMPLATE_CONSTRAINTS } = require('../schemas/scenario-template.schema');
 const { LLMConfigSchema } = require('../schemas/scenarios/base-scenario.schema');
 
 const TemplateInfoSchema = new Schema({
@@ -24,11 +24,6 @@ const TemplateInfoSchema = new Schema({
     type: String,
     trim: true,
     maxlength: TEMPLATE_CONSTRAINTS.description.max_length
-  },
-  category: {
-    type: String,
-    enum: TEMPLATE_CATEGORIES,
-    default: 'General'
   }
 }, { _id: false });
 
@@ -42,6 +37,11 @@ const ScenarioParamsSchema = new Schema({
   scenario_type: {
     type: String,
     enum: ['ctf', 'quiz']
+  },
+  task_type: {
+    type: String,
+    enum: ['mcq', 'sql', 'conceptual']
+    // Only relevant when scenario_type is 'quiz'; omitted for CTF templates
   },
   estimated_time: { type: Number, min: 1 },
   learning_objectives: [{ type: String }],
@@ -107,4 +107,4 @@ ScenarioTemplateSchema.set('toJSON', {
 
 const ScenarioTemplateModel = mongoose.model('ScenarioTemplate', ScenarioTemplateSchema);
 
-module.exports = { ScenarioTemplateModel, TEMPLATE_CATEGORIES };
+module.exports = { ScenarioTemplateModel };

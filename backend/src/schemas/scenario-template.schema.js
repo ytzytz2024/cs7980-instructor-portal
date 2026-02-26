@@ -3,8 +3,8 @@
  * Templates for quickly creating scenarios with pre-configured parameters
  *
  * @author Ying Wang
- * @date 2026-02-11
- * @version 1.0
+ * @date 2026-02-25
+ * @version 2.0
  */
 
 /**
@@ -69,9 +69,9 @@ function validateTemplate(template) {
     }
   }
 
-  // Validate custom instructions if provided
-  if (template.scenario_params.custom_instructions) {
-    const instLen = template.scenario_params.custom_instructions.length;
+  // Validate custom instructions if provided (top-level field, not inside scenario_params)
+  if (template.custom_instructions) {
+    const instLen = template.custom_instructions.length;
     if (instLen > TEMPLATE_CONSTRAINTS.custom_instructions.max_length) {
       errors.push(`Custom instructions must not exceed ${TEMPLATE_CONSTRAINTS.custom_instructions.max_length} characters`);
     }
@@ -114,26 +114,9 @@ const DEFAULT_TEMPLATE_LLM_CONFIG = {
   communication_style: 'friendly'
 };
 
-/**
- * Template Categories (suggested categories for organization)
- */
-const TEMPLATE_CATEGORIES = [
-  'Web Security',
-  'Network Security',
-  'Cryptography',
-  'System Security',
-  'Cloud Security',
-  'Forensics',
-  'Reverse Engineering',
-  'Mobile Security',
-  'IoT Security',
-  'General'
-];
-
 module.exports = {
   TEMPLATE_CONSTRAINTS,
   isScenarioTemplate,
   validateTemplate,
-  DEFAULT_TEMPLATE_LLM_CONFIG,
-  TEMPLATE_CATEGORIES
+  DEFAULT_TEMPLATE_LLM_CONFIG
 };
