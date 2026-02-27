@@ -93,16 +93,17 @@ All routes require `Authorization: Bearer <token>` except `/api/instructor/login
 | Method | Path | Description |
 |---|---|---|
 | GET | `/api/scenarios` | List scenarios (filters: `status`, `type`, `topic`, `difficulty`, `search`) |
-| POST | `/api/scenarios` | Create a new draft scenario |
+| POST | `/api/scenarios` | Create a scenario; add `"generate": true` to create and generate in one step |
+| POST | `/api/scenarios/batch` | Batch-generate multiple quiz scenarios in one request |
 | GET | `/api/scenarios/:id` | Get a single scenario |
 | PUT | `/api/scenarios/:id` | Update scenario fields |
-| DELETE | `/api/scenarios/:id` | Delete a draft scenario |
-| POST | `/api/scenarios/:id/generate` | Call LLM service to generate `game_content` |
-| POST | `/api/scenarios/:id/regenerate` | Re-generate `game_content` (replaces existing) |
-| POST | `/api/scenarios/:id/submit` | Submit for review (`draft` → `pending_review`) |
+| DELETE | `/api/scenarios/:id` | Delete a scenario |
+| POST | `/api/scenarios/:id/generate` | Call LLM service to generate `game_content` (`draft` → `pending_review`) |
+| POST | `/api/scenarios/:id/regenerate` | Re-generate `game_content`, stays in `pending_review` |
 | POST | `/api/scenarios/:id/publish` | Publish scenario + sync to `game_scenarios` |
 | POST | `/api/scenarios/:id/archive` | Archive + remove from `game_scenarios` |
 | POST | `/api/scenarios/:id/restore` | Restore archived → published + re-sync |
+| POST | `/api/scenarios/:id/save-as-template` | Save scenario params as a reusable template |
 
 **Scenario state machine:**
 ```
@@ -144,6 +145,47 @@ Stored in `quiz_scenarios`. Supports three `task_type` values set by the instruc
 | `mcq` | `options[]` (each with `id`, `text`, `correct`) |
 | `sql` | `starter_code`, `answer_key`, `database_schema` |
 | `conceptual` | `expected_answer`, `keywords[]`, `min_length` |
+
+---
+
+## Batch Generation
+
+`POST /api/scenarios/batch` generates multiple quiz scenarios in one request. Each item becomes an independent `pending_review` scenario that the instructor reviews on the scenario list page.
+
+**Request body:**
+```json
+{
+  "scenario_type": "quiz",
+  "basic_info": {
+    "topic": "SQL Injection",
+    "subtopic": "UNION-based",
+    "estimated_time": 15,
+    "learning_objectives": ["Identify SQL injection vulnerabilities"]
+  },
+  "items": [
+    { "task_type": "mcq", "difficulty": "beginner" },
+    { "task_type": "mcq", "difficulty": "beginner" },
+    { "task_type": "sql", "difficulty": "intermediate" },
+    { "task_type": "conceptual", "difficulty": "advanced", "title": "Custom title (optional)" }
+  ]
+}
+```
+
+**Notes:**
+- Only `quiz` is supported (CTF scenarios are too freeform for batch)
+- Maximum 20 items per request
+- Each item inherits `basic_info`, `llm_config`, and `custom_instructions` from the top level; `difficulty`, `title`, and `custom_instructions` can be overridden per item
+- Generation runs in parallel; partial failures are reported in the `failed` array without blocking successful items
+- All successfully generated scenarios land in `pending_review` for instructor review
+
+**Response:**
+```json
+{
+  "created": [ /* scenario objects */ ],
+  "failed":  [ { "index": 2, "task_type": "sql", "difficulty": "intermediate", "error": "..." } ],
+  "total": 4
+}
+```
 
 ---
 
