@@ -500,7 +500,7 @@ router.post('/:id/save-as-template', async (req, res) => {
       return res.status(404).json({ error: 'Scenario not found' });
     }
 
-    const { template_name, description, category, visibility } = req.body;
+    const { template_name, description, visibility } = req.body;
     if (!template_name) {
       return res.status(400).json({ error: 'template_name is required' });
     }
@@ -509,8 +509,7 @@ router.post('/:id/save-as-template', async (req, res) => {
       template_id: new mongoose.Types.ObjectId().toString(),
       template_info: {
         name: template_name,
-        description: description || '',
-        category: category || 'General'
+        description: description || ''
       },
       scenario_params: {
         topic:               scenario.basic_info.topic,
