@@ -144,13 +144,10 @@ function generateCTFContent(basicInfo) {
 }
 
 /**
- * Generate mock Quiz scenario game_content
- * @param {Object} basicInfo
- * @returns {Object} Quiz game_content
+ * Generate mock MCQ game_content
  */
-function generateQuizContent(basicInfo) {
+function generateMCQContent(basicInfo) {
   const ctx = getTopicContext(basicInfo.topic);
-
   return {
     task_type: 'mcq',
     description: `[MOCK - LLM GENERATED] Which of the following best describes how ${basicInfo.topic} attacks work, and which defensive measure is MOST effective at preventing them? This question tests your understanding of ${ctx.mcq_topic} at the ${basicInfo.difficulty} level.`,
@@ -202,16 +199,97 @@ function generateQuizContent(basicInfo) {
 }
 
 /**
+ * Generate mock SQL game_content
+ */
+function generateSQLContent(basicInfo) {
+  const ctx = getTopicContext(basicInfo.topic);
+  return {
+    task_type: 'sql',
+    description: `[MOCK - LLM GENERATED] A web application is vulnerable to ${basicInfo.topic}. Write a SQL query that demonstrates the attack by extracting all usernames and passwords from the \`users\` table. This challenge tests your understanding of ${ctx.mcq_topic} at the ${basicInfo.difficulty} level.`,
+    database_schema: `[MOCK] CREATE TABLE users (id INT PRIMARY KEY, username VARCHAR(50), password VARCHAR(100), role VARCHAR(20));\nCREATE TABLE products (id INT PRIMARY KEY, name VARCHAR(100), price DECIMAL);`,
+    starter_code: `[MOCK] SELECT * FROM products WHERE name = '[USER_INPUT]'`,
+    answer_key: `[MOCK] ' UNION SELECT id, username, password, role FROM users--`,
+    hints: [
+      {
+        id: 1,
+        level: 'guided',
+        content: `[MOCK] Think about how UNION-based ${basicInfo.topic} works. How many columns does the products table have?`,
+        suggested_cost: 5
+      },
+      {
+        id: 2,
+        level: 'detailed',
+        content: `[MOCK] Use UNION SELECT with 4 columns to match the products table schema, then extract from the users table.`,
+        suggested_cost: 10
+      }
+    ],
+    feedback_templates: {
+      correct: `[MOCK] Correct! Your SQL payload successfully exploits the ${basicInfo.topic} vulnerability.`,
+      incorrect: `[MOCK] Not quite. Check your column count and make sure your UNION SELECT targets the right table.`,
+      hint_used: `[MOCK] Good use of hints. Focus on matching the number of columns in the original query.`
+    },
+    max_score: 100
+  };
+}
+
+/**
+ * Generate mock Conceptual game_content
+ */
+function generateConceptualContent(basicInfo) {
+  const ctx = getTopicContext(basicInfo.topic);
+  return {
+    task_type: 'conceptual',
+    description: `[MOCK - LLM GENERATED] Explain how ${basicInfo.topic} attacks work and describe at least two effective countermeasures. Your answer should demonstrate understanding of the attack vector, the impact on the target system, and the principles behind prevention. This question is at the ${basicInfo.difficulty} level.`,
+    expected_answer: `[MOCK] ${basicInfo.topic} attacks occur when ${ctx.keywords[0]} input is not properly validated or sanitized, allowing attackers to inject malicious content. Key countermeasures include: (1) input validation and sanitization, (2) parameterized queries or prepared statements, (3) output encoding, and (4) applying the principle of least privilege.`,
+    keywords: ctx.keywords.concat(['validation', 'sanitization', 'defense']),
+    min_length: 100,
+    hints: [
+      {
+        id: 1,
+        level: 'guided',
+        content: `[MOCK] Start by describing what ${basicInfo.topic} is and what makes it dangerous. Then address how to prevent it.`,
+        suggested_cost: 5
+      },
+      {
+        id: 2,
+        level: 'detailed',
+        content: `[MOCK] Cover: attack mechanism, impact (data breach, system compromise), and at least two of: input validation, parameterized queries, output encoding, WAF, least privilege.`,
+        suggested_cost: 10
+      }
+    ],
+    feedback_templates: {
+      correct: `[MOCK] Excellent explanation! You clearly understand both the attack vector and effective defenses for ${basicInfo.topic}.`,
+      incorrect: `[MOCK] Your answer needs more detail. Make sure to cover both the attack mechanism and at least two countermeasures.`,
+      partial: `[MOCK] Good start! Try to expand on the countermeasures and include more specific technical details.`,
+      hint_used: `[MOCK] Good use of hints. Make sure your answer covers all key concepts mentioned.`
+    },
+    max_score: 100
+  };
+}
+
+/**
+ * Generate mock Quiz scenario game_content
+ * @param {Object} basicInfo
+ * @param {string} taskType - 'mcq' | 'sql' | 'conceptual'
+ * @returns {Object} Quiz game_content
+ */
+function generateQuizContent(basicInfo, taskType) {
+  if (taskType === 'sql') return generateSQLContent(basicInfo);
+  if (taskType === 'conceptual') return generateConceptualContent(basicInfo);
+  return generateMCQContent(basicInfo);
+}
+
+/**
  * Main entry point: generate mock content based on scenario type
  * @param {'ctf' | 'quiz'} scenarioType
  * @param {Object} basicInfo - basic_info object from the scenario
  * @returns {Object} game_content
  */
-function generateMockContent(scenarioType, basicInfo) {
+function generateMockContent(scenarioType, basicInfo, taskType) {
   if (scenarioType === 'ctf') {
     return generateCTFContent(basicInfo);
   } else if (scenarioType === 'quiz') {
-    return generateQuizContent(basicInfo);
+    return generateQuizContent(basicInfo, taskType);
   }
   throw new Error(`Unsupported scenario type: ${scenarioType}`);
 }

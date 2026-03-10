@@ -191,7 +191,7 @@ router.post('/', async (req, res) => {
         gameContent = result.game_content;
       } catch (llmErr) {
         if (llmErr.message.startsWith('MOCK_MODE')) {
-          gameContent = generateMockContent(scenario_type, basic_info);
+          gameContent = generateMockContent(scenario_type, basic_info, task_type);
         } else {
           throw llmErr;
         }
@@ -346,7 +346,7 @@ router.post('/:id/generate', async (req, res) => {
     } catch (llmErr) {
       if (llmErr.message.startsWith('MOCK_MODE')) {
         console.log('[generate] No LLM_SERVICE_URL, using mock content');
-        gameContent = generateMockContent(scenario_type, basic_info);
+        gameContent = generateMockContent(scenario_type, basic_info, task_type);
       } else {
         throw llmErr;
       }
@@ -397,7 +397,7 @@ router.post('/:id/regenerate', async (req, res) => {
     } catch (llmErr) {
       if (llmErr.message.startsWith('MOCK_MODE')) {
         console.log('[regenerate] No LLM_SERVICE_URL, using mock content');
-        gameContent = generateMockContent(scenario.scenario_type, scenario.basic_info);
+        gameContent = generateMockContent(scenario.scenario_type, scenario.basic_info, scenario.task_type);
       } else {
         throw llmErr;
       }
@@ -630,7 +630,7 @@ router.post('/batch', async (req, res) => {
         gameContent = result.game_content;
       } catch (llmErr) {
         if (llmErr.message.startsWith('MOCK_MODE')) {
-          gameContent = generateMockContent('quiz', mergedBasicInfo);
+          gameContent = generateMockContent('quiz', mergedBasicInfo, task_type);
         } else {
           throw llmErr;
         }
