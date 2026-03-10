@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <!-- Background circle, matching the login logo badge color -->
+  <rect width="32" height="32" rx="8" fill="#1e40af"/>
+  <!-- Layers icon (same paths as LoginPage logo, scaled to 32x32) -->
+  <g transform="translate(5, 5) scale(0.917)" stroke="white" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+    <path d="M2 17l10 5 10-5"/>
+    <path d="M2 12l10 5 10-5"/>
+  </g>
+</svg>
