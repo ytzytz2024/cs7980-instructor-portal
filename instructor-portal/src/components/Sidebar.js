@@ -51,14 +51,16 @@ export default function Sidebar() {
         ))}
       </nav>
 
-      {/* User */}
+      {/* User — click avatar/name area to go to Profile page */}
       <div style={styles.user}>
-        <div style={styles.avatar}>
-          {instructor?.name ? instructor.name[0].toUpperCase() : 'I'}
-        </div>
-        <div style={styles.userInfo}>
-          <div style={styles.userName}>{instructor?.name || 'Instructor'}</div>
-          <div style={styles.userRole}>Instructor</div>
+        <div style={styles.userClickable} onClick={() => navigate('/profile')}>
+          <div style={styles.avatar}>
+            {instructor?.name ? instructor.name[0].toUpperCase() : 'I'}
+          </div>
+          <div style={styles.userInfo}>
+            <div style={styles.userName}>{instructor?.name || 'Instructor'}</div>
+            <div style={styles.userRole}>Edit Profile</div>
+          </div>
         </div>
         <button onClick={handleLogout} style={styles.logoutBtn} title="Logout">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2">
@@ -71,6 +73,7 @@ export default function Sidebar() {
     </aside>
   );
 }
+
 
 const styles = {
   sidebar: {
@@ -123,6 +126,10 @@ const styles = {
     padding: '16px 20px 0',
     borderTop: '1px solid #e5e7eb',
     marginTop: 8
+  },
+  userClickable: {
+    display: 'flex', alignItems: 'center', gap: 10, flex: 1, minWidth: 0,
+    cursor: 'pointer', borderRadius: 8, padding: '4px 0',
   },
   avatar: {
     width: 32,

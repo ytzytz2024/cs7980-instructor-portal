@@ -59,7 +59,7 @@ backend/
     │   ├── Instructor.model.js     # Collection: instructors
     │   └── GameScenario.model.js   # Collection: game_scenarios (gamification integration)
     ├── routes/
-    │   ├── auth.routes.js          # POST /api/instructor/login, /register
+    │   ├── auth.routes.js          # Instructor register, login, and profile (GET/PUT /me)
     │   ├── scenarios.routes.js     # Full CRUD + state machine for CTF and Quiz scenarios
     │   ├── templates.routes.js     # Save/load reusable LLM generation presets
     │   └── analytics.routes.js     # Aggregate learner stats for Dashboard and Analytics pages
@@ -87,6 +87,9 @@ All routes require `Authorization: Bearer <token>` except `/api/instructor/login
 |---|---|---|
 | POST | `/api/instructor/register` | Register a new instructor account |
 | POST | `/api/instructor/login` | Login, returns JWT token |
+| GET | `/api/instructor/me` | Get current instructor profile (requires auth) |
+| PUT | `/api/instructor/me` | Update display name and/or email (requires auth) |
+| PUT | `/api/instructor/me/password` | Change password — verifies current password first (requires auth) |
 
 ### Scenarios — `/api/scenarios`
 

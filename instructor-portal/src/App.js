@@ -4,6 +4,7 @@ import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
 import ScenariosPage from './pages/ScenariosPage';
 import ContentCreationPage from './pages/ContentCreationPage';
+import ProfilePage from './pages/ProfilePage';
 
 function PrivateRoute({ children }) {
   return localStorage.getItem('token') ? children : <Navigate to="/login" replace />;
@@ -23,6 +24,7 @@ export default function App() {
           <Route path="scenarios/new" element={<ContentCreationPage />} />
           <Route path="scenarios/:id/edit" element={<ContentCreationPage />} />
           <Route path="analytics" element={<ComingSoon label="Analytics" />} />
+          <Route path="profile" element={<ProfilePage />} />
         </Route>
 
         <Route path="*" element={<Navigate to="/" replace />} />
