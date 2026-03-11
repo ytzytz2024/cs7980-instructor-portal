@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { scenariosApi } from '../api/scenarios';
 
@@ -85,6 +85,34 @@ export default function ScenariosPage() {
   const [showFilters, setShowFilters] = useState(false);
   const [search, setSearch]         = useState('');
   const [filters, setFilters]       = useState({ difficulty: [], topic: [], scenario_type: [] });
+  const [listWidth, setListWidth]   = useState(260);
+  const isDragging                  = useRef(false);
+  const dragStartX                  = useRef(0);
+  const dragStartWidth              = useRef(0);
+
+  const onDividerMouseDown = useCallback((e) => {
+    isDragging.current = true;
+    dragStartX.current = e.clientX;
+    dragStartWidth.current = listWidth;
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+
+    const onMouseMove = (me) => {
+      if (!isDragging.current) return;
+      const delta = me.clientX - dragStartX.current;
+      const next = Math.min(500, Math.max(160, dragStartWidth.current + delta));
+      setListWidth(next);
+    };
+    const onMouseUp = () => {
+      isDragging.current = false;
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+      document.removeEventListener('mousemove', onMouseMove);
+      document.removeEventListener('mouseup', onMouseUp);
+    };
+    document.addEventListener('mousemove', onMouseMove);
+    document.addEventListener('mouseup', onMouseUp);
+  }, [listWidth]);
 
   // Fetch counts for all four tabs in parallel so the badges always reflect live totals.
   // useCallback prevents unnecessary re-creation across renders.
@@ -211,7 +239,7 @@ export default function ScenariosPage() {
       <div style={styles.body}>
 
         {/* Left column: scrollable list of scenario cards for the active tab */}
-        <div style={styles.list}>
+        <div style={{ ...styles.list, width: listWidth }}>
           {loading && <div style={styles.empty}>Loading…</div>}
           {!loading && scenarios.length === 0 && (
             <div style={styles.empty}>No {tab.replace('_', ' ')} scenarios</div>
@@ -240,6 +268,15 @@ export default function ScenariosPage() {
             </div>
           ))}
         </div>
+
+        {/* Drag handle between list and detail */}
+        <div
+          onMouseDown={onDividerMouseDown}
+          onMouseEnter={e => e.currentTarget.style.background = '#d1d5db'}
+          onMouseLeave={e => e.currentTarget.style.background = 'transparent'}
+          style={styles.divider}
+          title="Drag to resize"
+        />
 
         {/* Center column: detail panel for the selected scenario */}
         <div style={styles.detail}>
@@ -452,9 +489,11 @@ const styles = {
   tabActive:{ color: '#2563eb', borderBottom: '2px solid #2563eb', fontWeight: 500 },
   tabCount: { background: '#f3f4f6', color: '#374151', fontSize: 11, fontWeight: 600, padding: '1px 6px', borderRadius: 10 },
 
-  body:     { display: 'flex', gap: 16, flex: 1, overflow: 'hidden' },
+  body:     { display: 'flex', gap: 0, flex: 1, overflow: 'hidden' },
 
-  list:     { width: 260, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8, flexShrink: 0 },
+  divider:  { width: 5, cursor: 'col-resize', background: 'transparent', flexShrink: 0, borderRadius: 4, margin: '0 6px', transition: 'background 0.15s' },
+
+  list:     { overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 8, flexShrink: 0 },
   scenarioCard: { background: '#fff', borderRadius: 10, padding: '12px 14px', border: '1px solid #e5e7eb', cursor: 'pointer', transition: 'border-color 0.15s' },
   scenarioCardSelected: { border: '1.5px solid #2563eb', background: '#eff6ff' },
   cardTop:  { display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8, marginBottom: 6 },
@@ -483,7 +522,7 @@ const styles = {
   actionRestore:  { padding: '8px 16px', background: '#d1fae5', color: '#065f46', border: '1px solid #6ee7b7', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer' },
   actionDelete:   { padding: '8px 16px', background: '#fee2e2', color: '#b91c1c', border: '1px solid #fca5a5', borderRadius: 8, fontSize: 13, fontWeight: 600, cursor: 'pointer' },
 
-  filterPanel:     { width: 220, background: '#fff', borderRadius: 12, border: '1px solid #e5e7eb', padding: 16, overflowY: 'auto', flexShrink: 0 },
+  filterPanel:     { width: 220, background: '#fff', borderRadius: 12, border: '1px solid #e5e7eb', padding: 16, overflowY: 'auto', flexShrink: 0, marginLeft: 16 },
   filterHeader:    { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
   closeBtn:        { background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, color: '#6b7280' },
   filterGroupLabel:{ fontSize: 12, fontWeight: 600, color: '#374151', marginBottom: 8 },
