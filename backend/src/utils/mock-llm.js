@@ -294,4 +294,56 @@ function generateMockContent(scenarioType, basicInfo, taskType) {
   throw new Error(`Unsupported scenario type: ${scenarioType}`);
 }
 
-module.exports = { generateMockContent };
+/**
+ * Generate all content for a quiz scenario in one call:
+ * background_story + game_content for each question.
+ *
+ * @param {Object} basicInfo  - scenario basic_info { topic, subtopic, learning_objectives }
+ * @param {Array}  questions  - [{ question_id, task_type, difficulty, estimated_time }]
+ * @returns {{ background_story: string, questions: [{ question_id, game_content }] }}
+ */
+function generateScenarioContent(basicInfo, questions) {
+  const ctx = getTopicContext(basicInfo.topic);
+
+  const background_story = `[MOCK] A security team at a mid-sized company has detected suspicious activity ` +
+    `targeting their systems. Evidence points to a ${basicInfo.topic} attack. ` +
+    `As a trainee analyst, you have been assigned a series of tasks to investigate the incident, ` +
+    `understand the attack vector, and recommend countermeasures. ` +
+    `The following questions will test your understanding of ${basicInfo.topic} at multiple levels. ` +
+    `(Keywords: ${ctx.keywords.slice(0, 3).join(', ')})`;
+
+  const generatedQuestions = questions.map(q => ({
+    question_id: q.question_id,
+    game_content: generateQuizContent(
+      { ...basicInfo, difficulty: q.difficulty },
+      q.task_type
+    )
+  }));
+
+  return { background_story, questions: generatedQuestions };
+}
+
+/**
+ * Regenerate content for a single question, using the existing background_story as context
+ * so the new content stays consistent with the storyline.
+ *
+ * @param {string} backgroundStory        - existing scenario background_story
+ * @param {Object} questionConfig         - { question_id, task_type, difficulty, estimated_time }
+ * @param {Array}  existingQuestions      - other questions [{ task_type, game_content?.description }]
+ * @returns {{ game_content: Object }}
+ */
+function regenerateQuestionContent(_backgroundStory, questionConfig, _existingQuestions) {
+  // In mock mode we ignore backgroundStory and existingQuestions for simplicity.
+  // A real LLM call would include these as context in the prompt.
+  const game_content = generateQuizContent(
+    { topic: '[from background story]', difficulty: questionConfig.difficulty },
+    questionConfig.task_type
+  );
+
+  // Stamp the description with a note that it was regenerated in context
+  game_content.description = `[MOCK - REGENERATED with storyline context] ` + game_content.description;
+
+  return { game_content };
+}
+
+module.exports = { generateMockContent, generateScenarioContent, regenerateQuestionContent };

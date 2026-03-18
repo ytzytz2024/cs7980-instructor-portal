@@ -222,35 +222,50 @@ function normalizeHints(hints) {
 }
 
 /**
- * Transform database format to frontend game format
- * Maps our schema to gamification's expected format
- * @param {QuizScenario} dbScenario - Scenario from database
- * @returns {Object} - Game format scenario
+ * Transform a single question into a standalone game_scenarios document.
+ * One document per question — supports granular question selection by the learner portal.
+ * @param {Object} dbScenario - Full scenario document
+ * @param {Object} question   - One question from scenario.questions[]
+ * @returns {Object}
  */
-function toGameFormat(dbScenario) {
-  const gameScenario = {
-    scenario_id: dbScenario.scenario_id,
-    topic: dbScenario.basic_info.topic,
-    subtopic: dbScenario.basic_info.subtopic,
-    task_type: dbScenario.game_content.task_type,
-    mission_prompt: dbScenario.game_content.description,
-    hints: dbScenario.game_content.hints.map(h =>
-      typeof h === 'string' ? h : h.content
-    )
+function questionToGameFormat(dbScenario, question) {
+  const gc = question.game_content;
+  const doc = {
+    question_id:      question.question_id,
+    scenario_id:      dbScenario.scenario_id,
+    scenario_type:    'quiz',
+    topic:            dbScenario.basic_info.topic,
+    subtopic:         dbScenario.basic_info.subtopic,
+    background_story: dbScenario.background_story,
+    task_type:        question.task_type,
+    difficulty:       question.difficulty,
+    estimated_time:   question.estimated_time,
+    mission_prompt:   gc.description,
+    hints: (gc.hints || []).map(h => typeof h === 'string' ? h : h.content)
   };
 
-  // Add task-type specific fields
-  if (dbScenario.game_content.task_type === 'mcq') {
-    gameScenario.options = dbScenario.game_content.options || [];
-    gameScenario.correct_answer = dbScenario.game_content.correct_answer;
-  } else if (dbScenario.game_content.task_type === 'sql') {
-    gameScenario.starter_code = dbScenario.game_content.starter_code;
-    gameScenario.answer_key = dbScenario.game_content.answer_key;
-  } else if (dbScenario.game_content.task_type === 'conceptual') {
-    gameScenario.correct_answer = dbScenario.game_content.expected_answer;
+  if (question.task_type === 'mcq') {
+    doc.options = gc.options || [];
+    doc.correct_answer = gc.correct_answer;
+  } else if (question.task_type === 'sql') {
+    doc.starter_code = gc.starter_code;
+    doc.answer_key = gc.answer_key;
+  } else if (question.task_type === 'conceptual') {
+    doc.correct_answer = gc.expected_answer;
   }
 
-  return gameScenario;
+  return doc;
+}
+
+/**
+ * Transform a full scenario into an array of game_scenarios documents (one per question).
+ * @param {Object} dbScenario - Scenario document from database
+ * @returns {Object[]}
+ */
+function toGameFormat(dbScenario) {
+  return (dbScenario.questions || [])
+    .filter(q => q.generated && q.game_content)
+    .map(q => questionToGameFormat(dbScenario, q));
 }
 
 module.exports = {
@@ -258,5 +273,6 @@ module.exports = {
   isQuizScenario,
   validateQuizScenario,
   normalizeHints,
-  toGameFormat
+  toGameFormat,
+  questionToGameFormat
 };

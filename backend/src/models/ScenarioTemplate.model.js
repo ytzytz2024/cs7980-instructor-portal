@@ -27,25 +27,38 @@ const TemplateInfoSchema = new Schema({
   }
 }, { _id: false });
 
+// Per-question config used by quiz templates (replaces the old flat task_type field)
+const QuestionConfigSchema = new Schema({
+  task_type: {
+    type: String,
+    enum: ['mcq', 'sql', 'conceptual'],
+    required: true
+  },
+  difficulty: {
+    type: String,
+    enum: ['beginner', 'intermediate', 'advanced', 'expert'],
+    required: true
+  },
+  estimated_time: { type: Number, min: 1 }
+}, { _id: false });
+
 const ScenarioParamsSchema = new Schema({
   topic: { type: String, trim: true },
   subtopic: { type: String, trim: true },
   difficulty: {
     type: String,
     enum: ['beginner', 'intermediate', 'advanced', 'expert']
+    // Used by CTF templates (scenario-level difficulty). Not used by quiz templates.
   },
   scenario_type: {
     type: String,
     enum: ['ctf', 'quiz']
   },
-  task_type: {
-    type: String,
-    enum: ['mcq', 'sql', 'conceptual']
-    // Only relevant when scenario_type is 'quiz'; omitted for CTF templates
-  },
-  estimated_time: { type: Number, min: 1 },
+  estimated_time: { type: Number, min: 1 }, // CTF only
   learning_objectives: [{ type: String }],
-  llm_config: LLMConfigSchema
+  llm_config: LLMConfigSchema,
+  // Quiz templates: per-question type/difficulty/time config (replaces old flat task_type)
+  question_configs: { type: [QuestionConfigSchema], default: undefined }
 }, { _id: false });
 
 const TemplateMetadataSchema = new Schema({

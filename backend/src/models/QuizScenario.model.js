@@ -7,7 +7,25 @@
 const mongoose = require('mongoose');
 const { Schema } = mongoose;
 const { QUIZ_CONSTRAINTS, validateQuizScenario } = require('../schemas/scenarios/quiz-scenario.schema');
-const { LLMConfigSchema, BasicInfoSchema, GamificationConfigSchema, MetadataSchema } = require('../schemas/scenarios/base-scenario.schema');
+const { LLMConfigSchema, GamificationConfigSchema, MetadataSchema } = require('../schemas/scenarios/base-scenario.schema');
+
+/**
+ * Quiz-specific BasicInfo — no difficulty/estimated_time (those are per-question)
+ */
+const QuizBasicInfoSchema = new Schema({
+  title: { type: String, required: true, minlength: 1, maxlength: 200, trim: true },
+  topic: { type: String, required: true, trim: true, index: true },
+  subtopic: { type: String, trim: true },
+  learning_objectives: {
+    type: [{ type: String }],
+    required: true,
+    validate: {
+      validator: function(objectives) { return objectives.length >= 1; },
+      message: 'Must have at least 1 learning objective'
+    }
+  },
+  tags: [{ type: String, trim: true }]
+}, { _id: false });
 
 /**
  * Hint Sub-schema
@@ -176,6 +194,28 @@ const GameContentSchema = new Schema({
 }, { _id: false });
 
 /**
+ * Question Sub-schema — one question within a scenario (storyline)
+ * task_type, difficulty, estimated_time are set by instructor at draft creation.
+ * game_content is filled by LLM at generate time.
+ */
+const QuestionSchema = new Schema({
+  question_id: { type: String, required: true },
+  task_type: {
+    type: String,
+    enum: ['mcq', 'sql', 'conceptual'],
+    required: true
+  },
+  difficulty: {
+    type: String,
+    enum: ['beginner', 'intermediate', 'advanced', 'expert'],
+    required: true
+  },
+  estimated_time: { type: Number, required: true, min: 1 },
+  generated: { type: Boolean, default: false },
+  game_content: { type: GameContentSchema }
+}, { _id: false });
+
+/**
  * Main Quiz Scenario Schema
  */
 const QuizScenarioSchema = new Schema({
@@ -192,21 +232,24 @@ const QuizScenarioSchema = new Schema({
     immutable: true
   },
 
-  // Quiz-specific: set by instructor when creating the draft (before LLM generation)
-  task_type: {
-    type: String,
-    enum: ['mcq', 'sql', 'conceptual'],
-    required: true
-  },
-
   basic_info: {
-    type: BasicInfoSchema,
+    type: QuizBasicInfoSchema,
     required: true
   },
 
-  game_content: {
-    type: GameContentSchema,
-    required: false // Optional at draft stage; validated conditionally in pre-save
+  // LLM-generated storyline shared by all questions; populated at generate time
+  background_story: {
+    type: String,
+    trim: true
+  },
+
+  questions: {
+    type: [QuestionSchema],
+    required: true,
+    validate: {
+      validator: function(qs) { return qs.length >= 1; },
+      message: 'Must have at least 1 question'
+    }
   },
 
   llm_config: LLMConfigSchema,
@@ -232,11 +275,11 @@ const QuizScenarioSchema = new Schema({
  * Indexes
  */
 QuizScenarioSchema.index({ 'basic_info.topic': 1 });
-QuizScenarioSchema.index({ 'basic_info.difficulty': 1 });
 QuizScenarioSchema.index({ 'metadata.status': 1 });
 QuizScenarioSchema.index({ 'metadata.created_by': 1 });
 QuizScenarioSchema.index({ 'metadata.created_at': -1 });
-QuizScenarioSchema.index({ task_type: 1 });
+QuizScenarioSchema.index({ 'questions.task_type': 1 });
+QuizScenarioSchema.index({ 'questions.difficulty': 1 });
 
 /**
  * Pre-save middleware
@@ -248,17 +291,13 @@ QuizScenarioSchema.pre('save', function(next) {
     this.metadata.version += 1;
   }
 
-  // Require game_content when moving to pending_review or published
+  // pending_review and published require ALL questions to be generated
   const requiresContent = ['pending_review', 'published'].includes(this.metadata.status);
-  if (requiresContent && !this.game_content) {
-    return next(new Error('game_content is required for pending_review and published scenarios'));
-  }
-
-  // Enforce task_type consistency: game_content.task_type must match root task_type
-  if (this.game_content && this.game_content.task_type !== this.task_type) {
-    return next(new Error(
-      `game_content.task_type "${this.game_content.task_type}" does not match scenario task_type "${this.task_type}"`
-    ));
+  if (requiresContent) {
+    const allGenerated = this.questions.every(q => q.generated);
+    if (!allGenerated) {
+      return next(new Error('All questions must be generated before moving to pending_review or published'));
+    }
   }
 
   next();
@@ -280,6 +319,15 @@ QuizScenarioSchema.methods.archive = function() {
 QuizScenarioSchema.methods.saveDraft = function() {
   this.metadata.status = 'draft';
   return this.save();
+};
+
+// Recompute status from questions[].generated flags.
+// Call after any generate/regenerate op before saving.
+// Does not touch published or archived scenarios.
+QuizScenarioSchema.methods.syncStatus = function() {
+  if (['published', 'archived'].includes(this.metadata.status)) return;
+  const allGenerated = this.questions.every(q => q.generated);
+  this.metadata.status = allGenerated ? 'pending_review' : 'draft';
 };
 
 /**
@@ -328,20 +376,35 @@ QuizScenarioSchema.set('toJSON', {
 const QuizScenarioModel = mongoose.model('QuizScenario', QuizScenarioSchema);
 
 /**
- * Helper: create a new Quiz scenario
+ * Helper: create a new Quiz scenario (always starts as draft, no game_content yet)
+ * @param {Object} scenarioData
+ *   basic_info: { title, topic, subtopic?, learning_objectives[], tags? }
+ *   questions:  [{ task_type, difficulty, estimated_time, question_id? }]
+ *   llm_config?, custom_instructions?, gamification_config?
+ * @param {string} instructorId
  */
 async function createQuizScenario(scenarioData, instructorId) {
   const scenario = new QuizScenarioModel({
     scenario_id: new mongoose.Types.ObjectId().toString(),
     scenario_type: 'quiz',
-    ...scenarioData,
+    basic_info: scenarioData.basic_info,
+    questions: (scenarioData.questions || []).map(q => ({
+      question_id: q.question_id || new mongoose.Types.ObjectId().toString(),
+      task_type: q.task_type,
+      difficulty: q.difficulty,
+      estimated_time: q.estimated_time,
+      generated: false
+    })),
+    llm_config: scenarioData.llm_config || null,
+    custom_instructions: scenarioData.custom_instructions || '',
+    gamification_config: scenarioData.gamification_config || undefined,
     metadata: {
       created_by: instructorId,
       created_at: new Date(),
       updated_at: new Date(),
       version: 1,
       status: 'draft',
-      llm_generated: scenarioData.llm_config ? true : false
+      llm_generated: false
     }
   });
 
@@ -350,12 +413,11 @@ async function createQuizScenario(scenarioData, instructorId) {
 
 /**
  * Helper: validate quiz scenario data
- * Delegates to schema's validateQuizScenario; skips game_content checks for drafts.
- * @param {Object} data - Scenario data to validate
- * @returns {{valid: boolean, errors: string[]}}
+ * Skips validation if no questions have been generated yet.
  */
 function validateQuizScenarioData(data) {
-  if (!data.game_content) {
+  const anyGenerated = data.questions?.some(q => q.generated);
+  if (!anyGenerated) {
     return { valid: true, errors: [] };
   }
   return validateQuizScenario(data);

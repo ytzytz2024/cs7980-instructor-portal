@@ -13,7 +13,7 @@ const express = require('express');
 const mongoose = require('mongoose');
 const authMiddleware = require('../middleware/auth.middleware');
 const { CTFScenarioModel, QuizScenarioModel, ScenarioTemplateModel, GameScenarioModel } = require('../models');
-const { generateMockContent } = require('../utils/mock-llm');
+const { generateMockContent, generateScenarioContent, regenerateQuestionContent } = require('../utils/mock-llm');
 const { callLLM } = require('../utils/llm-client');
 const { toGameFormat } = require('../schemas/scenarios/quiz-scenario.schema');
 const { toCTFGameFormat } = require('../schemas/scenarios/ctf-scenario.schema');
@@ -32,16 +32,25 @@ router.use(authMiddleware);
 async function syncToGameScenarios(scenario) {
   try {
     const obj = scenario.toObject();
-    const gameData = scenario.scenario_type === 'quiz'
-      ? toGameFormat(obj)
-      : toCTFGameFormat(obj);
 
-    await GameScenarioModel.findOneAndUpdate(
-      { scenario_id: scenario.scenario_id },
-      { ...gameData, published_at: new Date() },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
-    );
-    console.log(`[game_scenarios] synced ${scenario.scenario_id}`);
+    if (scenario.scenario_type === 'quiz') {
+      // One document per question — delete old docs then upsert each question
+      const docs = toGameFormat(obj);
+      await GameScenarioModel.deleteMany({ scenario_id: scenario.scenario_id });
+      if (docs.length > 0) {
+        await GameScenarioModel.insertMany(docs.map(d => ({ ...d, published_at: new Date() })));
+      }
+      console.log(`[game_scenarios] synced ${docs.length} questions for ${scenario.scenario_id}`);
+    } else {
+      // CTF: one document per scenario, keyed by scenario_id (reuse as question_id)
+      const gameData = toCTFGameFormat(obj);
+      await GameScenarioModel.findOneAndUpdate(
+        { question_id: scenario.scenario_id },
+        { ...gameData, question_id: scenario.scenario_id, published_at: new Date() },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
+      console.log(`[game_scenarios] synced ${scenario.scenario_id}`);
+    }
   } catch (syncErr) {
     console.error(`[game_scenarios] failed to sync ${scenario.scenario_id}:`, syncErr.message);
   }
@@ -52,7 +61,7 @@ async function syncToGameScenarios(scenario) {
  */
 async function removeFromGameScenarios(scenarioId) {
   try {
-    await GameScenarioModel.deleteOne({ scenario_id: scenarioId });
+    await GameScenarioModel.deleteMany({ scenario_id: scenarioId });
     console.log(`[game_scenarios] removed ${scenarioId}`);
   } catch (syncErr) {
     console.error(`[game_scenarios] failed to remove ${scenarioId}:`, syncErr.message);
@@ -90,26 +99,32 @@ async function findScenarioById(id) {
 router.get('/', async (req, res) => {
   const { status, type, topic, difficulty, search } = req.query;
 
-  const buildFilter = () => {
+  const buildFilter = (scenarioType) => {
     const filter = {};
     if (status) filter['metadata.status'] = status;
     if (topic) filter['basic_info.topic'] = { $regex: topic, $options: 'i' };
-    if (difficulty) filter['basic_info.difficulty'] = difficulty;
     if (search) filter['basic_info.title'] = { $regex: search, $options: 'i' };
+    if (difficulty) {
+      // CTF stores difficulty at scenario level; quiz stores it per question
+      if (scenarioType === 'quiz') {
+        filter['questions'] = { $elemMatch: { difficulty } };
+      } else {
+        filter['basic_info.difficulty'] = difficulty;
+      }
+    }
     return filter;
   };
 
   try {
-    const filter = buildFilter();
     let results = [];
 
     if (!type || type === 'ctf') {
-      const ctfScenarios = await CTFScenarioModel.find(filter).sort({ 'metadata.created_at': -1 });
+      const ctfScenarios = await CTFScenarioModel.find(buildFilter('ctf')).sort({ 'metadata.created_at': -1 });
       results = results.concat(ctfScenarios.map(s => s.toJSON()));
     }
 
     if (!type || type === 'quiz') {
-      const quizScenarios = await QuizScenarioModel.find(filter).sort({ 'metadata.created_at': -1 });
+      const quizScenarios = await QuizScenarioModel.find(buildFilter('quiz')).sort({ 'metadata.created_at': -1 });
       results = results.concat(quizScenarios.map(s => s.toJSON()));
     }
 
@@ -127,20 +142,36 @@ router.get('/', async (req, res) => {
 
 // ─────────────────────────────────────────────
 // POST /api/scenarios
-// Create a scenario, with optional immediate generation.
-// Body: { scenario_type, basic_info, task_type? (required for quiz), llm_config?, custom_instructions?, generate? }
+// Create a scenario draft, with optional immediate LLM generation.
+// Body for quiz: { scenario_type: 'quiz', basic_info, questions: [{task_type, difficulty, estimated_time}], llm_config?, custom_instructions?, generate? }
+// Body for ctf:  { scenario_type: 'ctf',  basic_info, llm_config?, custom_instructions?, generate? }
 //   generate: false (default) → save as draft only
-//   generate: true            → save draft then call LLM → returns pending_review
+//   generate: true            → save draft then call LLM immediately
+//     quiz: generates background_story + all questions' game_content → pending_review
+//     ctf:  generates game_content → pending_review
 // ─────────────────────────────────────────────
 router.post('/', async (req, res) => {
-  const { scenario_type, basic_info, task_type, llm_config, custom_instructions, gamification_config, generate } = req.body;
+  const { scenario_type, basic_info, questions, llm_config, custom_instructions, gamification_config, generate } = req.body;
 
   if (!scenario_type || !basic_info) {
     return res.status(400).json({ error: 'scenario_type and basic_info are required' });
   }
 
-  if (scenario_type === 'quiz' && !task_type) {
-    return res.status(400).json({ error: 'task_type is required for quiz scenarios (mcq, sql, or conceptual)' });
+  if (scenario_type === 'quiz') {
+    if (!Array.isArray(questions) || questions.length === 0) {
+      return res.status(400).json({ error: 'questions array (with at least 1 item) is required for quiz scenarios' });
+    }
+    for (const [i, q] of questions.entries()) {
+      if (!q.task_type || !['mcq', 'sql', 'conceptual'].includes(q.task_type)) {
+        return res.status(400).json({ error: `questions[${i}]: task_type must be mcq, sql, or conceptual` });
+      }
+      if (!q.difficulty || !['beginner', 'intermediate', 'advanced', 'expert'].includes(q.difficulty)) {
+        return res.status(400).json({ error: `questions[${i}]: difficulty is required` });
+      }
+      if (!q.estimated_time || q.estimated_time < 1) {
+        return res.status(400).json({ error: `questions[${i}]: estimated_time (minutes) is required` });
+      }
+    }
   }
 
   const Model = getModel(scenario_type);
@@ -149,10 +180,9 @@ router.post('/', async (req, res) => {
   }
 
   try {
-    const scenario = new Model({
+    const scenarioData = {
       scenario_id: new mongoose.Types.ObjectId().toString(),
       scenario_type,
-      ...(scenario_type === 'quiz' && { task_type }),
       basic_info,
       llm_config: llm_config || null,
       custom_instructions: custom_instructions || '',
@@ -165,41 +195,87 @@ router.post('/', async (req, res) => {
         status: 'draft',
         llm_generated: false
       }
-    });
+    };
 
+    if (scenario_type === 'quiz') {
+      scenarioData.questions = questions.map(q => ({
+        question_id: new mongoose.Types.ObjectId().toString(),
+        task_type: q.task_type,
+        difficulty: q.difficulty,
+        estimated_time: q.estimated_time,
+        generated: false
+        // game_content intentionally omitted — Mongoose 8 validates null subdocuments
+      }));
+    }
+
+    const scenario = new Model(scenarioData);
     await scenario.save();
 
-    // If generate: true, call LLM immediately and return pending_review
+    // If generate: true, call LLM immediately
     if (generate === true) {
-      if (!basic_info.topic || !basic_info.difficulty || !basic_info.learning_objectives?.length) {
-        return res.status(400).json({ error: 'basic_info must include topic, difficulty, and at least one learning_objective to generate' });
+      if (!basic_info.topic || !basic_info.learning_objectives?.length) {
+        return res.status(400).json({ error: 'basic_info must include topic and at least one learning_objective to generate' });
       }
 
-      let gameContent;
-      try {
-        const result = await callLLM({
-          scenario_type,
-          task_type,
-          topic: basic_info.topic,
-          subtopic: basic_info.subtopic,
-          difficulty: basic_info.difficulty,
-          estimated_time: basic_info.estimated_time,
-          learning_objectives: basic_info.learning_objectives,
-          llm_config: llm_config || undefined,
-          custom_instructions: custom_instructions || undefined
-        });
-        gameContent = result.game_content;
-      } catch (llmErr) {
-        if (llmErr.message.startsWith('MOCK_MODE')) {
-          gameContent = generateMockContent(scenario_type, basic_info, task_type);
-        } else {
-          throw llmErr;
+      if (scenario_type === 'quiz') {
+        let generated;
+        try {
+          const result = await callLLM({
+            scenario_type: 'quiz',
+            basic_info,
+            questions: scenario.questions,
+            llm_config: llm_config || undefined,
+            custom_instructions: custom_instructions || undefined
+          });
+          generated = result;
+        } catch (llmErr) {
+          if (llmErr.message.startsWith('MOCK_MODE')) {
+            generated = generateScenarioContent(basic_info, scenario.questions);
+          } else {
+            throw llmErr;
+          }
         }
+
+        scenario.background_story = generated.background_story;
+        for (const q of scenario.questions) {
+          const result = generated.questions.find(r => r.question_id === q.question_id);
+          if (result) {
+            q.game_content = result.game_content;
+            q.generated = true;
+          }
+        }
+        scenario.syncStatus();
+        scenario.metadata.llm_generated = true;
+      } else {
+        // CTF
+        if (!basic_info.difficulty) {
+          return res.status(400).json({ error: 'basic_info.difficulty is required to generate CTF content' });
+        }
+        let gameContent;
+        try {
+          const result = await callLLM({
+            scenario_type,
+            topic: basic_info.topic,
+            subtopic: basic_info.subtopic,
+            difficulty: basic_info.difficulty,
+            estimated_time: basic_info.estimated_time,
+            learning_objectives: basic_info.learning_objectives,
+            llm_config: llm_config || undefined,
+            custom_instructions: custom_instructions || undefined
+          });
+          gameContent = result.game_content;
+        } catch (llmErr) {
+          if (llmErr.message.startsWith('MOCK_MODE')) {
+            gameContent = generateMockContent(scenario_type, basic_info);
+          } else {
+            throw llmErr;
+          }
+        }
+        scenario.game_content = gameContent;
+        scenario.metadata.status = 'pending_review';
+        scenario.metadata.llm_generated = true;
       }
 
-      scenario.game_content = gameContent;
-      scenario.metadata.status = 'pending_review';
-      scenario.metadata.llm_generated = true;
       await scenario.save();
     }
 
@@ -247,42 +323,100 @@ router.put('/:id', async (req, res) => {
       return res.status(400).json({ error: 'Cannot edit an archived scenario. Restore it first.' });
     }
 
-    if (status === 'draft' || status === 'pending_review') {
-      // Update in-place
+    const { questions, questionsOnly } = req.body;
+
+    // Published + questionsOnly=true  → update questions in-place, re-enter review flow.
+    // Published + questionsOnly=false → fork: new scenario copy, original stays published.
+    if (status === 'published' && !questionsOnly) {
+      // ── Fork: create a new scenario with a new ID ──
+      const Model = getModel(scenario.scenario_type);
+      const originalData = scenario.toObject();
+
+      const newScenarioData = {
+        scenario_id: new mongoose.Types.ObjectId().toString(),
+        scenario_type: originalData.scenario_type,
+        basic_info: basic_info ? { ...originalData.basic_info.toObject?.() || originalData.basic_info, ...basic_info } : originalData.basic_info,
+        llm_config: llm_config !== undefined ? llm_config : originalData.llm_config,
+        custom_instructions: custom_instructions !== undefined ? custom_instructions : originalData.custom_instructions,
+        gamification_config: gamification_config !== undefined ? gamification_config : originalData.gamification_config,
+        metadata: {
+          created_by: req.instructor.instructor_id,
+          created_at: new Date(),
+          updated_at: new Date(),
+          version: 1,
+          status: 'draft',
+          llm_generated: false
+        }
+      };
+
+      if (originalData.scenario_type === 'quiz') {
+        newScenarioData.questions = (Array.isArray(questions) && questions.length > 0 ? questions : originalData.questions)
+          .map(q => ({
+            question_id: new mongoose.Types.ObjectId().toString(),
+            task_type: q.task_type,
+            difficulty: q.difficulty,
+            estimated_time: q.estimated_time,
+            generated: false
+          }));
+      } else {
+        // CTF: start without generated content — needs fresh generation
+      }
+
+      const newScenario = new Model(newScenarioData);
+      await newScenario.save();
+      return res.status(201).json({ scenario: newScenario.toJSON(), isNewVersion: true });
+    }
+
+    // ── In-place update (draft, pending_review, or published+questionsOnly) ──
+
+    // For published questionsOnly: remove from game first (will need re-review)
+    if (status === 'published') {
+      await removeFromGameScenarios(scenario.scenario_id);
+    }
+
+    // For non-questionsOnly modes, update scenario-level fields
+    if (!questionsOnly) {
       if (basic_info) Object.assign(scenario.basic_info, basic_info);
       if (llm_config !== undefined) scenario.llm_config = llm_config;
       if (custom_instructions !== undefined) scenario.custom_instructions = custom_instructions;
-      if (game_content !== undefined) scenario.game_content = game_content;
       if (gamification_config !== undefined) scenario.gamification_config = gamification_config;
-
-      await scenario.save();
-      return res.json({ scenario: scenario.toJSON(), isNewVersion: false });
+      if (game_content !== undefined && scenario.scenario_type === 'ctf') scenario.game_content = game_content;
     }
 
-    // Status is 'published' — create a new scenario with a new ID
-    const Model = getModel(scenario.scenario_type);
-    const originalData = scenario.toJSON();
+    // Quiz: update questions array, preserving generated content for unchanged questions
+    if (scenario.scenario_type === 'quiz' && Array.isArray(questions) && questions.length > 0) {
+      const existing = scenario.questions;
+      scenario.questions = questions.map((q, i) => {
+        const prev = existing[i];
+        if (prev &&
+            prev.task_type === q.task_type &&
+            prev.difficulty === q.difficulty &&
+            prev.estimated_time === q.estimated_time) {
+          return prev;
+        }
+        return {
+          question_id: new mongoose.Types.ObjectId().toString(),
+          task_type: q.task_type,
+          difficulty: q.difficulty,
+          estimated_time: q.estimated_time,
+          generated: false
+        };
+      });
+    }
 
-    const newScenario = new Model({
-      scenario_id: new mongoose.Types.ObjectId().toString(),
-      scenario_type: originalData.scenario_type,
-      basic_info: basic_info ? { ...originalData.basic_info, ...basic_info } : originalData.basic_info,
-      game_content: game_content !== undefined ? game_content : originalData.game_content,
-      llm_config: llm_config !== undefined ? llm_config : originalData.llm_config,
-      custom_instructions: custom_instructions !== undefined ? custom_instructions : originalData.custom_instructions,
-      gamification_config: gamification_config !== undefined ? gamification_config : originalData.gamification_config,
-      metadata: {
-        created_by: req.instructor.instructor_id,
-        created_at: new Date(),
-        updated_at: new Date(),
-        version: 1,
-        status: 'pending_review',
-        llm_generated: originalData.metadata.llm_generated
-      }
-    });
+    // Recompute status
+    if (status === 'published') {
+      // Quiz: check questions; CTF: check game_content
+      const allGenerated = scenario.scenario_type === 'quiz'
+        ? scenario.questions.every(q => q.generated)
+        : !!scenario.game_content;
+      scenario.metadata.status = allGenerated ? 'pending_review' : 'draft';
+    } else {
+      scenario.syncStatus();
+    }
 
-    await newScenario.save();
-    return res.status(201).json({ scenario: newScenario.toJSON(), isNewVersion: true });
+    await scenario.save();
+    return res.json({ scenario: scenario.toJSON(), isNewVersion: false });
   } catch (err) {
     console.error('[PUT /scenarios/:id]', err);
     res.status(500).json({ error: 'Failed to update scenario', details: err.message });
@@ -310,7 +444,7 @@ router.delete('/:id', async (req, res) => {
 
 // ─────────────────────────────────────────────
 // POST /api/scenarios/:id/generate
-// Run mock LLM generation → sets status to pending_review
+// Run LLM generation for all questions → auto-transitions to pending_review if all succeed
 // Requires: scenario must be in 'draft' status
 // ─────────────────────────────────────────────
 router.post('/:id/generate', async (req, res) => {
@@ -324,37 +458,71 @@ router.post('/:id/generate', async (req, res) => {
       return res.status(400).json({ error: 'Only draft scenarios can be generated. Use /regenerate for pending_review.' });
     }
 
-    const { basic_info, scenario_type, task_type } = scenario;
-    if (!basic_info.topic || !basic_info.difficulty || !basic_info.learning_objectives?.length) {
-      return res.status(400).json({ error: 'basic_info must include topic, difficulty, and at least one learning_objective before generating' });
+    const { basic_info, scenario_type } = scenario;
+    if (!basic_info.topic || !basic_info.learning_objectives?.length) {
+      return res.status(400).json({ error: 'basic_info must include topic and at least one learning_objective before generating' });
     }
 
-    let gameContent;
-    try {
-      const result = await callLLM({
-        scenario_type,
-        task_type,
-        topic: basic_info.topic,
-        subtopic: basic_info.subtopic,
-        difficulty: basic_info.difficulty,
-        estimated_time: basic_info.estimated_time,
-        learning_objectives: basic_info.learning_objectives,
-        llm_config: scenario.llm_config || undefined,
-        custom_instructions: scenario.custom_instructions || undefined
-      });
-      gameContent = result.game_content;
-    } catch (llmErr) {
-      if (llmErr.message.startsWith('MOCK_MODE')) {
-        console.log('[generate] No LLM_SERVICE_URL, using mock content');
-        gameContent = generateMockContent(scenario_type, basic_info, task_type);
-      } else {
-        throw llmErr;
+    if (scenario_type === 'quiz') {
+      let generated;
+      try {
+        const result = await callLLM({
+          scenario_type: 'quiz',
+          basic_info,
+          questions: scenario.questions,
+          llm_config: scenario.llm_config || undefined,
+          custom_instructions: scenario.custom_instructions || undefined
+        });
+        generated = result;
+      } catch (llmErr) {
+        if (llmErr.message.startsWith('MOCK_MODE')) {
+          console.log('[generate] No LLM_SERVICE_URL, using mock content');
+          generated = generateScenarioContent(basic_info.toObject(), scenario.questions);
+        } else {
+          throw llmErr;
+        }
       }
-    }
 
-    scenario.game_content = gameContent;
-    scenario.metadata.status = 'pending_review';
-    scenario.metadata.llm_generated = true;
+      scenario.background_story = generated.background_story;
+      for (const q of scenario.questions) {
+        const result = generated.questions.find(r => r.question_id === q.question_id);
+        if (result) {
+          q.game_content = result.game_content;
+          q.generated = true;
+        }
+      }
+      scenario.syncStatus();
+      scenario.metadata.llm_generated = true;
+    } else {
+      // CTF
+      if (!basic_info.difficulty) {
+        return res.status(400).json({ error: 'basic_info.difficulty is required to generate CTF content' });
+      }
+      let gameContent;
+      try {
+        const result = await callLLM({
+          scenario_type,
+          topic: basic_info.topic,
+          subtopic: basic_info.subtopic,
+          difficulty: basic_info.difficulty,
+          estimated_time: basic_info.estimated_time,
+          learning_objectives: basic_info.learning_objectives,
+          llm_config: scenario.llm_config || undefined,
+          custom_instructions: scenario.custom_instructions || undefined
+        });
+        gameContent = result.game_content;
+      } catch (llmErr) {
+        if (llmErr.message.startsWith('MOCK_MODE')) {
+          console.log('[generate] No LLM_SERVICE_URL, using mock content');
+          gameContent = generateMockContent(scenario_type, basic_info.toObject());
+        } else {
+          throw llmErr;
+        }
+      }
+      scenario.game_content = gameContent;
+      scenario.metadata.status = 'pending_review';
+      scenario.metadata.llm_generated = true;
+    }
 
     await scenario.save();
     res.json(scenario.toJSON());
@@ -366,8 +534,8 @@ router.post('/:id/generate', async (req, res) => {
 
 // ─────────────────────────────────────────────
 // POST /api/scenarios/:id/regenerate
-// Re-run mock LLM → stays in pending_review with updated content
-// Requires: scenario must be in 'pending_review' status
+// Re-run LLM for ALL questions (replaces all game_content + background_story)
+// Requires: scenario must be in 'draft' or 'pending_review' status
 // ─────────────────────────────────────────────
 router.post('/:id/regenerate', async (req, res) => {
   try {
@@ -376,41 +544,136 @@ router.post('/:id/regenerate', async (req, res) => {
       return res.status(404).json({ error: 'Scenario not found' });
     }
 
-    if (scenario.metadata.status !== 'pending_review') {
-      return res.status(400).json({ error: 'Only pending_review scenarios can be regenerated' });
+    if (!['draft', 'pending_review'].includes(scenario.metadata.status)) {
+      return res.status(400).json({ error: 'Only draft or pending_review scenarios can be regenerated' });
     }
 
-    let gameContent;
-    try {
-      const result = await callLLM({
-        scenario_type: scenario.scenario_type,
-        task_type: scenario.task_type,
-        topic: scenario.basic_info.topic,
-        subtopic: scenario.basic_info.subtopic,
-        difficulty: scenario.basic_info.difficulty,
-        estimated_time: scenario.basic_info.estimated_time,
-        learning_objectives: scenario.basic_info.learning_objectives,
-        llm_config: scenario.llm_config || undefined,
-        custom_instructions: scenario.custom_instructions || undefined
-      });
-      gameContent = result.game_content;
-    } catch (llmErr) {
-      if (llmErr.message.startsWith('MOCK_MODE')) {
-        console.log('[regenerate] No LLM_SERVICE_URL, using mock content');
-        gameContent = generateMockContent(scenario.scenario_type, scenario.basic_info, scenario.task_type);
-      } else {
-        throw llmErr;
+    if (scenario.scenario_type === 'quiz') {
+      let generated;
+      try {
+        const result = await callLLM({
+          scenario_type: 'quiz',
+          basic_info: scenario.basic_info,
+          questions: scenario.questions,
+          llm_config: scenario.llm_config || undefined,
+          custom_instructions: scenario.custom_instructions || undefined
+        });
+        generated = result;
+      } catch (llmErr) {
+        if (llmErr.message.startsWith('MOCK_MODE')) {
+          console.log('[regenerate] No LLM_SERVICE_URL, using mock content');
+          generated = generateScenarioContent(scenario.basic_info.toObject(), scenario.questions);
+        } else {
+          throw llmErr;
+        }
       }
-    }
 
-    scenario.game_content = gameContent;
-    scenario.metadata.llm_generated = true;
+      scenario.background_story = generated.background_story;
+      for (const q of scenario.questions) {
+        const result = generated.questions.find(r => r.question_id === q.question_id);
+        if (result) {
+          q.game_content = result.game_content;
+          q.generated = true;
+        }
+      }
+      scenario.syncStatus();
+      scenario.metadata.llm_generated = true;
+    } else {
+      // CTF
+      let gameContent;
+      try {
+        const result = await callLLM({
+          scenario_type: scenario.scenario_type,
+          topic: scenario.basic_info.topic,
+          subtopic: scenario.basic_info.subtopic,
+          difficulty: scenario.basic_info.difficulty,
+          estimated_time: scenario.basic_info.estimated_time,
+          learning_objectives: scenario.basic_info.learning_objectives,
+          llm_config: scenario.llm_config || undefined,
+          custom_instructions: scenario.custom_instructions || undefined
+        });
+        gameContent = result.game_content;
+      } catch (llmErr) {
+        if (llmErr.message.startsWith('MOCK_MODE')) {
+          console.log('[regenerate] No LLM_SERVICE_URL, using mock content');
+          gameContent = generateMockContent(scenario.scenario_type, scenario.basic_info.toObject());
+        } else {
+          throw llmErr;
+        }
+      }
+      scenario.game_content = gameContent;
+      scenario.metadata.llm_generated = true;
+    }
 
     await scenario.save();
     res.json(scenario.toJSON());
   } catch (err) {
     console.error('[POST /scenarios/:id/regenerate]', err);
     res.status(500).json({ error: 'Failed to regenerate content', details: err.message });
+  }
+});
+
+// ─────────────────────────────────────────────
+// POST /api/scenarios/:id/questions/:qid/regenerate
+// Regenerate a single question's game_content using the existing background_story as context.
+// Requires: quiz scenario in draft or pending_review
+// Status after: auto-recomputed by syncStatus() (stays pending_review if all still generated)
+// ─────────────────────────────────────────────
+router.post('/:id/questions/:qid/regenerate', async (req, res) => {
+  try {
+    const { scenario } = await findScenarioById(req.params.id);
+    if (!scenario) {
+      return res.status(404).json({ error: 'Scenario not found' });
+    }
+
+    if (scenario.scenario_type !== 'quiz') {
+      return res.status(400).json({ error: 'Single-question regenerate is only supported for quiz scenarios' });
+    }
+
+    if (!['draft', 'pending_review'].includes(scenario.metadata.status)) {
+      return res.status(400).json({ error: 'Only draft or pending_review scenarios support question regeneration' });
+    }
+
+    const question = scenario.questions.find(q => q.question_id === req.params.qid);
+    if (!question) {
+      return res.status(404).json({ error: 'Question not found' });
+    }
+
+    const otherQuestions = scenario.questions
+      .filter(q => q.question_id !== req.params.qid)
+      .map(q => ({ task_type: q.task_type, description: q.game_content?.description }));
+
+    let result;
+    try {
+      const llmResult = await callLLM({
+        scenario_type: 'quiz',
+        mode: 'regenerate_question',
+        background_story: scenario.background_story,
+        question: { question_id: question.question_id, task_type: question.task_type, difficulty: question.difficulty },
+        existing_questions: otherQuestions,
+        llm_config: scenario.llm_config || undefined,
+        custom_instructions: scenario.custom_instructions || undefined
+      });
+      result = llmResult;
+    } catch (llmErr) {
+      if (llmErr.message.startsWith('MOCK_MODE')) {
+        console.log('[questions/regenerate] No LLM_SERVICE_URL, using mock content');
+        result = regenerateQuestionContent(scenario.background_story, question, otherQuestions);
+      } else {
+        throw llmErr;
+      }
+    }
+
+    question.game_content = result.game_content;
+    question.generated = true;
+    scenario.syncStatus();
+    scenario.metadata.llm_generated = true;
+
+    await scenario.save();
+    res.json(scenario.toJSON());
+  } catch (err) {
+    console.error('[POST /scenarios/:id/questions/:qid/regenerate]', err);
+    res.status(500).json({ error: 'Failed to regenerate question', details: err.message });
   }
 });
 
@@ -505,21 +768,32 @@ router.post('/:id/save-as-template', async (req, res) => {
       return res.status(400).json({ error: 'template_name is required' });
     }
 
+    const scenarioParams = {
+      topic:               scenario.basic_info.topic,
+      subtopic:            scenario.basic_info.subtopic,
+      scenario_type:       scenario.scenario_type,
+      learning_objectives: scenario.basic_info.learning_objectives,
+      llm_config:          scenario.llm_config || undefined
+    };
+
+    if (scenario.scenario_type === 'ctf') {
+      scenarioParams.difficulty     = scenario.basic_info.difficulty;
+      scenarioParams.estimated_time = scenario.basic_info.estimated_time;
+    } else if (scenario.scenario_type === 'quiz') {
+      scenarioParams.question_configs = scenario.questions.map(q => ({
+        task_type:      q.task_type,
+        difficulty:     q.difficulty,
+        estimated_time: q.estimated_time
+      }));
+    }
+
     const template = new ScenarioTemplateModel({
       template_id: new mongoose.Types.ObjectId().toString(),
       template_info: {
         name: template_name,
         description: description || ''
       },
-      scenario_params: {
-        topic:               scenario.basic_info.topic,
-        subtopic:            scenario.basic_info.subtopic,
-        difficulty:          scenario.basic_info.difficulty,
-        scenario_type:       scenario.scenario_type,
-        estimated_time:      scenario.basic_info.estimated_time,
-        learning_objectives: scenario.basic_info.learning_objectives,
-        llm_config:          scenario.llm_config || undefined
-      },
+      scenario_params: scenarioParams,
       custom_instructions: scenario.custom_instructions || '',
       metadata: {
         created_by: req.instructor.instructor_id,
@@ -538,132 +812,121 @@ router.post('/:id/save-as-template', async (req, res) => {
 
 // ─────────────────────────────────────────────
 // POST /api/scenarios/batch
-// Generate multiple scenarios at once from a shared basic_info + per-item overrides.
+// Create ONE quiz scenario (storyline) containing multiple questions in one LLM call.
 //
 // Body:
 // {
-//   scenario_type: 'quiz',           // only 'quiz' supported for batch (CTF is too freeform)
-//   basic_info: { topic, subtopic, estimated_time, learning_objectives, ... },
+//   basic_info: { title, topic, subtopic?, learning_objectives[] },
 //   llm_config?: { ... },
 //   custom_instructions?: '...',
-//   items: [
-//     { task_type: 'mcq', difficulty: 'beginner', title?: '...' },
-//     { task_type: 'sql', difficulty: 'beginner', title?: '...' },
-//     ...
+//   questions: [
+//     { task_type: 'mcq',        difficulty: 'beginner',      estimated_time: 10 },
+//     { task_type: 'sql',        difficulty: 'intermediate',  estimated_time: 15 },
+//     { task_type: 'conceptual', difficulty: 'advanced',      estimated_time: 20 }
 //   ]
 // }
 //
-// Returns:
-// {
-//   created: [ ...scenario objects ],
-//   failed:  [ { index, task_type, difficulty, error } ]
-// }
+// Returns the created scenario (status: pending_review if all generated, draft if any failed)
 // ─────────────────────────────────────────────
 router.post('/batch', async (req, res) => {
-  const { scenario_type, basic_info, llm_config, custom_instructions, items } = req.body;
+  const { basic_info, llm_config, custom_instructions, questions } = req.body;
 
-  if (!scenario_type || !basic_info || !Array.isArray(items) || items.length === 0) {
-    return res.status(400).json({ error: 'scenario_type, basic_info, and a non-empty items array are required' });
+  if (!basic_info || !Array.isArray(questions) || questions.length === 0) {
+    return res.status(400).json({ error: 'basic_info and a non-empty questions array are required' });
   }
 
-  if (scenario_type !== 'quiz') {
-    return res.status(400).json({ error: "Batch generation only supports scenario_type 'quiz'" });
+  if (questions.length > 20) {
+    return res.status(400).json({ error: 'Cannot batch more than 20 questions at once' });
   }
 
-  if (items.length > 20) {
-    return res.status(400).json({ error: 'Cannot batch more than 20 scenarios at once' });
+  for (const [i, q] of questions.entries()) {
+    if (!q.task_type || !['mcq', 'sql', 'conceptual'].includes(q.task_type)) {
+      return res.status(400).json({ error: `questions[${i}]: task_type must be mcq, sql, or conceptual` });
+    }
+    if (!q.difficulty || !['beginner', 'intermediate', 'advanced', 'expert'].includes(q.difficulty)) {
+      return res.status(400).json({ error: `questions[${i}]: difficulty is required` });
+    }
+    if (!q.estimated_time || q.estimated_time < 1) {
+      return res.status(400).json({ error: `questions[${i}]: estimated_time (minutes) is required` });
+    }
   }
 
   const instructorId = req.instructor.instructor_id;
 
-  // Generate one scenario per item in parallel
-  const results = await Promise.allSettled(
-    items.map(async (item, index) => {
-      const { task_type, difficulty, title, custom_instructions: itemInstructions } = item;
+  try {
+    // Build question stubs with assigned question_ids
+    const questionStubs = questions.map(q => ({
+      question_id: new mongoose.Types.ObjectId().toString(),
+      task_type: q.task_type,
+      difficulty: q.difficulty,
+      estimated_time: q.estimated_time,
+      generated: false
+    }));
 
-      if (!task_type) throw new Error(`items[${index}]: task_type is required`);
-      if (!['mcq', 'sql', 'conceptual'].includes(task_type)) {
-        throw new Error(`items[${index}]: invalid task_type '${task_type}'`);
+    // Create draft scenario
+    const scenario = new QuizScenarioModel({
+      scenario_id: new mongoose.Types.ObjectId().toString(),
+      scenario_type: 'quiz',
+      basic_info,
+      questions: questionStubs,
+      llm_config: llm_config || null,
+      custom_instructions: custom_instructions || '',
+      metadata: {
+        created_by: instructorId,
+        created_at: new Date(),
+        updated_at: new Date(),
+        version: 1,
+        status: 'draft',
+        llm_generated: false
       }
+    });
+    await scenario.save();
 
-      const mergedBasicInfo = {
-        ...basic_info,
-        difficulty: difficulty || basic_info.difficulty,
-        title: title || `${basic_info.topic} — ${task_type.toUpperCase()} (${difficulty || basic_info.difficulty})`
-      };
-
-      const mergedInstructions = itemInstructions || custom_instructions || '';
-
-      // Create draft
-      const scenario = new QuizScenarioModel({
-        scenario_id: new mongoose.Types.ObjectId().toString(),
+    // Call LLM once for background_story + all questions
+    let generated;
+    try {
+      const result = await callLLM({
         scenario_type: 'quiz',
-        task_type,
-        basic_info: mergedBasicInfo,
-        llm_config: llm_config || null,
-        custom_instructions: mergedInstructions,
-        metadata: {
-          created_by: instructorId,
-          created_at: new Date(),
-          updated_at: new Date(),
-          version: 1,
-          status: 'draft',
-          llm_generated: false
-        }
+        basic_info,
+        questions: scenario.questions,
+        llm_config: llm_config || undefined,
+        custom_instructions: custom_instructions || undefined
       });
-      await scenario.save();
-
-      // Generate content
-      let gameContent;
-      try {
-        const result = await callLLM({
-          scenario_type: 'quiz',
-          task_type,
-          topic: mergedBasicInfo.topic,
-          subtopic: mergedBasicInfo.subtopic,
-          difficulty: mergedBasicInfo.difficulty,
-          estimated_time: mergedBasicInfo.estimated_time,
-          learning_objectives: mergedBasicInfo.learning_objectives,
-          llm_config: llm_config || undefined,
-          custom_instructions: mergedInstructions || undefined
-        });
-        gameContent = result.game_content;
-      } catch (llmErr) {
-        if (llmErr.message.startsWith('MOCK_MODE')) {
-          gameContent = generateMockContent('quiz', mergedBasicInfo, task_type);
-        } else {
-          throw llmErr;
-        }
+      generated = result;
+    } catch (llmErr) {
+      if (llmErr.message.startsWith('MOCK_MODE')) {
+        generated = generateScenarioContent(basic_info, scenario.questions);
+      } else {
+        throw llmErr;
       }
-
-      scenario.game_content = gameContent;
-      scenario.metadata.status = 'pending_review';
-      scenario.metadata.llm_generated = true;
-      await scenario.save();
-
-      return scenario.toJSON();
-    })
-  );
-
-  const created = [];
-  const failed = [];
-
-  results.forEach((result, index) => {
-    if (result.status === 'fulfilled') {
-      created.push(result.value);
-    } else {
-      const item = items[index];
-      failed.push({
-        index,
-        task_type: item.task_type,
-        difficulty: item.difficulty,
-        error: result.reason?.message || 'Unknown error'
-      });
     }
-  });
 
-  const statusCode = failed.length === items.length ? 500 : 201;
-  res.status(statusCode).json({ created, failed, total: items.length });
+    scenario.background_story = generated.background_story;
+    const failed = [];
+
+    for (const q of scenario.questions) {
+      const result = generated.questions.find(r => r.question_id === q.question_id);
+      if (result && result.game_content) {
+        q.game_content = result.game_content;
+        q.generated = true;
+      } else {
+        failed.push({ question_id: q.question_id, task_type: q.task_type, difficulty: q.difficulty });
+      }
+    }
+
+    scenario.syncStatus();
+    scenario.metadata.llm_generated = true;
+    await scenario.save();
+
+    res.status(201).json({
+      scenario: scenario.toJSON(),
+      failed,
+      total: questions.length
+    });
+  } catch (err) {
+    console.error('[POST /scenarios/batch]', err);
+    res.status(500).json({ error: 'Failed to batch create scenario', details: err.message });
+  }
 });
 
 module.exports = router;
